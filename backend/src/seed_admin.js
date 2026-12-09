@@ -34,7 +34,7 @@ const { referralCodeFor } = require('./utils');
       await client.query('INSERT INTO user_profiles(user_id) VALUES ($1)', [user.id]);
       await client.query('INSERT INTO wallets(user_id) VALUES ($1)', [user.id]);
     } else {
-      await client.query("UPDATE users SET role='admin', password_hash=$2, updated_at=now() WHERE id=$1",
+      await client.query("UPDATE users SET role='admin', password_hash=$2, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1",
         [user.id, await bcrypt.hash(password, 12)]);
     }
     await client.query(
