@@ -314,9 +314,24 @@ router.put('/settings', asyncRoute(async (req, res) => {
     // home banner, in-app notice, support contacts and the Coming Soon label.
     // Stored as plain strings; the public /api/settings endpoint serves them
     // to the app. Empty string = hidden / unused.
-    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text'];
+    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text', 'latest_version_name', 'update_url', 'update_message'];
     for (const key of TEXT_SETTINGS) {
       if (b[key] !== undefined) await setSetting(client, key, String(b[key]), req.user.id);
+    }
+    // In-app update: latest APK version code is a plain count, stored as-is.
+    // The app shows its update popup when this exceeds the installed build's
+    // version code (see GET /api/settings).
+    if (b.latest_version_code !== undefined) {
+      const n = Number(b.latest_version_code);
+      if (!Number.isInteger(n) || n < 0) throw fail(400, 'latest_version_code must be an integer >= 0');
+      await setSetting(client, 'latest_version_code', n, req.user.id);
+    }
+    // Force update: when true the in-app update popup cannot be dismissed.
+    // Accept a real boolean (admin UI) or a 'true'/'false' string.
+    if (b.force_update !== undefined) {
+      const v = b.force_update;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'force_update must be a boolean');
+      await setSetting(client, 'force_update', v === true || v === 'true', req.user.id);
     }
     // Telegram settings are written server-side only; the token is stored in
     // app_settings on the server and never sent back out (see GET above).

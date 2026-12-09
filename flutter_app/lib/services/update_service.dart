@@ -1,0 +1,268 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:provider/provider.dart';
+
+import '../config.dart';
+import '../l10n/app_strings.dart';
+import '../models/app_notification.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common_widgets.dart';
+import 'api_service.dart';
+
+/// In-app update flow for APK-link distribution (no Play Store).
+///
+/// On app start (once per launch, after the user is logged in) the app
+/// fetches GET /settings and compares the server's `latestVersionCode`
+/// (admin-editable) with this build's [AppConfig.appVersionCode]. When the
+/// server version is newer, a popup offers the update; tapping
+/// "আপডেট করুন" downloads the APK from `updateUrl` INSIDE the app with a
+/// progress bar, then hands the file to the Android system installer.
+class UpdateService {
+  UpdateService._();
+
+  static bool _checkedThisLaunch = false;
+
+  /// Checks for an update and shows the popup if one is available.
+  /// Safe to call on every MainShell creation: it runs at most once per
+  /// app launch and silently does nothing when offline / up to date.
+  static Future<void> maybeShowUpdateDialog(BuildContext context) async {
+    if (_checkedThisLaunch) return;
+    _checkedThisLaunch = true;
+
+    final AppSettings settings;
+    try {
+      settings = await context.read<ApiService>().settings();
+    } catch (_) {
+      return; // Offline / server error: never block the app over an update.
+    }
+    if (!context.mounted) return;
+    if (settings.latestVersionCode <= AppConfig.appVersionCode) return;
+    if (settings.updateUrl.isEmpty) return;
+
+    final lang = context.read<LanguageController>();
+    final message = settings.updateMessage.trim().isNotEmpty
+        ? settings.updateMessage.trim()
+        : lang.t(
+            'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।',
+            'A new update is available! Update now for a better experience.');
+
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: !settings.forceUpdate,
+      builder: (ctx) => PopScope(
+        canPop: !settings.forceUpdate,
+        child: AlertDialog(
+          backgroundColor: AppColors.navyCard,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 64,
+                height: 64,
+                decoration: BoxDecoration(
+                  gradient: AppColors.primaryGradient,
+                  borderRadius: BorderRadius.circular(18),
+                  boxShadow: [
+                    BoxShadow(
+                      color: AppColors.purple.withOpacity(0.45),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: const Icon(Icons.system_update,
+                    color: Colors.white, size: 32),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                lang.t('নতুন আপডেট এসেছে 🎉', 'New Update Available 🎉'),
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.textMuted, height: 1.5),
+              ),
+              if (settings.latestVersionName.isNotEmpty) ...[
+                const SizedBox(height: 10),
+                StatusPill(
+                  label:
+                      '${lang.t('ভার্সন', 'Version')}: ${settings.latestVersionName}',
+                  color: AppColors.electricBlue,
+                ),
+              ],
+              const SizedBox(height: 20),
+              GradientButton(
+                label: lang.t('আপডেট করুন', 'Update Now'),
+                icon: Icons.download,
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _downloadAndInstall(context, settings.updateUrl);
+                },
+              ),
+              if (!settings.forceUpdate) ...[
+                const SizedBox(height: 6),
+                TextButton(
+                  onPressed: () => Navigator.of(ctx).pop(),
+                  child: Text(lang.t('পরে', 'Later')),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Downloads the APK behind a modal progress dialog; on success the
+  /// Android system installer is opened for the downloaded file.
+  static Future<void> _downloadAndInstall(
+      BuildContext context, String url) async {
+    final lang = context.read<LanguageController>();
+    final file = await showDialog<File>(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => _DownloadDialog(url: url, lang: lang),
+    );
+    if (!context.mounted) return;
+    if (file == null) {
+      showMessage(
+        context,
+        lang.t(
+            'ডাউনলোড ব্যর্থ হয়েছে। ইন্টারনেট সংযোগ চেক করে আবার চেষ্টা করুন।',
+            'Download failed. Please check your internet connection and try again.'),
+        error: true,
+      );
+      return;
+    }
+    final result = await OpenFilex.open(
+      file.path,
+      type: 'application/vnd.android.package-archive',
+    );
+    if (result.type != ResultType.done && context.mounted) {
+      showMessage(
+        context,
+        lang.t(
+            'ইনস্টলার খোলা যায়নি। ফোনের সেটিংসে এই অ্যাপকে "অজানা অ্যাপ ইনস্টল" করার অনুমতি দিয়ে আবার চেষ্টা করুন।',
+            'Could not open the installer. Allow "install unknown apps" for CART3R in your phone settings and try again.'),
+        error: true,
+      );
+    }
+  }
+}
+
+/// Modal progress dialog that owns the APK download: streams the file to
+/// the app temp directory while showing percentage + progress bar, then
+/// pops with the downloaded [File] (or null on failure).
+class _DownloadDialog extends StatefulWidget {
+  final String url;
+  final LanguageController lang;
+
+  const _DownloadDialog({required this.url, required this.lang});
+
+  @override
+  State<_DownloadDialog> createState() => _DownloadDialogState();
+}
+
+class _DownloadDialogState extends State<_DownloadDialog> {
+  double? _progress; // null = size unknown / connecting
+
+  @override
+  void initState() {
+    super.initState();
+    _run();
+  }
+
+  Future<void> _run() async {
+    try {
+      final file = await _downloadApk(widget.url);
+      if (mounted) Navigator.of(context).pop(file);
+    } catch (_) {
+      if (mounted) Navigator.of(context).pop(null);
+    }
+  }
+
+  /// Streams the APK into the temp directory as CART3R-update.apk.
+  /// Throws on any network / IO failure.
+  Future<File> _downloadApk(String url) async {
+    final client = http.Client();
+    try {
+      final response = await client.send(http.Request('GET', Uri.parse(url)));
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw HttpException('Download failed (${response.statusCode})');
+      }
+      final total = response.contentLength ?? -1;
+      final dir = await getTemporaryDirectory();
+      final file = File('${dir.path}/CART3R-update.apk');
+      final sink = file.openWrite();
+      var received = 0;
+      try {
+        await for (final chunk in response.stream) {
+          sink.add(chunk);
+          received += chunk.length;
+          if (mounted && total > 0) {
+            setState(() => _progress = received / total);
+          }
+        }
+        await sink.flush();
+      } finally {
+        await sink.close();
+      }
+      if (received == 0) throw const HttpException('Downloaded file is empty');
+      return file;
+    } finally {
+      client.close();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = widget.lang;
+    final pct = _progress == null ? null : (_progress! * 100).round();
+    return PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(Icons.downloading,
+                size: 40, color: AppColors.electricBlue),
+            const SizedBox(height: 14),
+            Text(
+              lang.t('আপডেট ডাউনলোড হচ্ছে…', 'Downloading update…'),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 16),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(8),
+              child: LinearProgressIndicator(
+                value: _progress,
+                minHeight: 9,
+                backgroundColor: Colors.white.withOpacity(0.12),
+                valueColor: const AlwaysStoppedAnimation<Color>(
+                    AppColors.electricBlue),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              pct == null ? '…' : '$pct%',
+              style: const TextStyle(
+                  color: AppColors.textMuted, fontWeight: FontWeight.w700),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

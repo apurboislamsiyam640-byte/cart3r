@@ -5,6 +5,9 @@
         INTERNET            -> backend API + Google Sheets/Forms links
         POST_NOTIFICATIONS  -> task / earnings / announcement notifications
         CAMERA              -> optional task-proof photos, requested only when needed
+        REQUEST_INSTALL_PACKAGES -> in-app update: hand the downloaded update
+                                    APK to the Android system installer
+                                    (APK-link distribution, no Play Store)
       Explicitly NOT used (do not add): any SMS permission (SMS is never
       read, collected or forwarded), any location permission (location is
       never tracked), accessibility services, or Device Admin.
@@ -14,6 +17,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application

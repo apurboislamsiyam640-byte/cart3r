@@ -12,6 +12,11 @@ const config = {
   telegramBotTokenEnv: process.env.TELEGRAM_BOT_TOKEN || '',
   telegramChatIdEnv: process.env.TELEGRAM_CHAT_ID || '',
   mailEnabled: process.env.MAIL_ENABLED === 'true',
+  // Gmail SMTP for password-reset codes. SMTP_PASS must be a Google
+  // "App Password" for the SMTP_USER account, never the real Gmail password.
+  // When either is unset the mailer no-ops (logs only) and the API still works.
+  smtpUser: (process.env.SMTP_USER || '').trim(),
+  smtpPass: process.env.SMTP_PASS || '',
   maxFailedLogins: 5,
   lockoutMinutes: 15,
 };

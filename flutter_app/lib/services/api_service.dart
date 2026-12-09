@@ -23,6 +23,7 @@ class ApiException implements Exception {
 ///   POST   /auth/register            POST   /auth/login
 ///   GET    /auth/me                  POST   /auth/logout
 ///   POST   /auth/change-password
+///   POST   /auth/forgot-password     POST   /auth/reset-password (e-mail code)
 ///   GET    /settings                 (public app settings: min withdraw etc.)
 ///   GET    /tasks                    GET    /tasks/:id
 ///   POST   /tasks/:id/start          POST   /tasks/:id/submit
@@ -163,6 +164,26 @@ class ApiService {
         'currentPassword': currentPassword,
         'newPassword': newPassword,
       });
+
+  /// Password reset, step 1: ask the server to e-mail a 6-digit reset code
+  /// to the account's Gmail. The server always answers OK (it never reveals
+  /// whether the account exists), so this completes even for unknown Gmails.
+  Future<void> forgotPassword(String gmail) async {
+    await _postMap('/auth/forgot-password', {'gmail': gmail});
+  }
+
+  /// Password reset, step 2: set a new password with the e-mailed code.
+  Future<void> resetPassword({
+    required String gmail,
+    required String code,
+    required String newPassword,
+  }) async {
+    await _postMap('/auth/reset-password', {
+      'gmail': gmail,
+      'code': code,
+      'newPassword': newPassword,
+    });
+  }
 
   // ------------------------------------------------------------ settings
   Future<AppSettings> settings() async {

@@ -6,6 +6,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../widgets/common_widgets.dart';
 import 'register_screen.dart';
+import 'reset_password_screen.dart';
 
 /// Login with Gmail OR WhatsApp number + password. No OTP.
 class LoginScreen extends StatefulWidget {
@@ -97,11 +98,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => showMessage(
-                        context,
-                        lang.t(
-                            'পাসওয়ার্ড রিসেট লিংকের জন্য অনুগ্রহ করে সাপোর্টে যোগাযোগ করুন।',
-                            'Please contact support for a password reset link.')),
+                    onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(
+                          builder: (_) => const ResetPasswordScreen()),
+                    ),
                     child: Text(
                         lang.t('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot your password?')),
                   ),

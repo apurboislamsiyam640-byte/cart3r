@@ -76,6 +76,15 @@ class AppSettings {
   /// Which task category is live (only 'data_entry' in v1).
   final String activeTaskCategory;
 
+  /// In-app update info (APK-link distribution, no Play Store), served by
+  /// GET /settings and editable in the Admin Panel. The update popup shows
+  /// when [latestVersionCode] is greater than the installed build's code.
+  final int latestVersionCode;
+  final String latestVersionName;
+  final String updateUrl;
+  final String updateMessage;
+  final bool forceUpdate;
+
   const AppSettings({
     this.minWithdraw = 200,
     this.welcomeBonus = 50,
@@ -88,6 +97,11 @@ class AppSettings {
     this.supportTelegram = '',
     this.comingSoonText = 'শীঘ্রই আসছে',
     this.activeTaskCategory = 'data_entry',
+    this.latestVersionCode = 0,
+    this.latestVersionName = '',
+    this.updateUrl = '',
+    this.updateMessage = 'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।',
+    this.forceUpdate = false,
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -124,6 +138,18 @@ class AppSettings {
           text('comingSoonText', 'coming_soon_text', 'শীঘ্রই আসছে'),
       activeTaskCategory:
           text('activeTaskCategory', 'active_task_category', 'data_entry'),
+      latestVersionCode: (j['latestVersionCode'] as num?)?.toInt() ??
+          (j['latest_version_code'] as num?)?.toInt() ??
+          0,
+      latestVersionName:
+          text('latestVersionName', 'latest_version_name', ''),
+      updateUrl: text('updateUrl', 'update_url', ''),
+      updateMessage: text('updateMessage', 'update_message',
+          'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।'),
+      forceUpdate: j['forceUpdate'] == true ||
+          j['force_update'] == true ||
+          j['forceUpdate']?.toString() == 'true' ||
+          j['force_update']?.toString() == 'true',
     );
   }
 }

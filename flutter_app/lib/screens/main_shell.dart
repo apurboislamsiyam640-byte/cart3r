@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'home_screen.dart';
@@ -21,6 +22,17 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _index = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    // In-app update check (APK-link distribution): once per app launch,
+    // after the session is restored and the shell is on screen. Shows the
+    // update popup only when the server reports a newer version.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) UpdateService.maybeShowUpdateDialog(context);
+    });
+  }
 
   static const _pages = [
     HomeScreen(),

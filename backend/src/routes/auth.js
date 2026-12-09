@@ -7,6 +7,7 @@ const { signToken, requireAuth } = require('../middleware/auth');
 const { requireFields, isEmail, fail, referralCodeFor, txRef, sha256, audit, userView } = require('../utils');
 const { createNotification } = require('../services/notifications');
 const telegram = require('../services/telegram');
+const mailer = require('../services/mailer');
 const config = require('../config');
 
 const router = express.Router();
@@ -184,45 +185,99 @@ router.post('/change-password', requireAuth, async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-// ------------------------------------------- password reset (stub for v1)
-// No mail provider is configured, so no real e-mail is sent and no fake
-// credentials exist. The token (hashed, 1h expiry) is created; in
-// development it is printed to the SERVER console only, never returned to
-// arbitrary callers. Wire a real provider via MAIL_ENABLED to go live.
+// ------------------------------------------- password reset (e-mail code)
+// Flow: POST /forgot-password {gmail} -> a 6-digit code is e-mailed to the
+// account's Gmail (see services/mailer.js); only its sha256 hash is stored,
+// in the existing password_reset_token_hash column, with the expiry in
+// password_reset_expires (10 minutes). POST /reset-password
+// {gmail, code, newPassword} verifies the hash + expiry and sets the new
+// password. The code is single-use.
+//
+// Anti-abuse notes:
+// - /forgot-password ALWAYS returns the same generic response, whether or
+//   not the account exists (no account enumeration).
+// - A new code is issued at most once per 60 seconds per account, and a
+//   code is invalidated after 5 wrong attempts. Both counters are kept in
+//   in-memory Maps (per server instance): simple by design — on serverless
+//   cold starts they reset, but the hashed code + its DB expiry remain the
+//   real protection. The global auth rate limiter in index.js also applies.
+const RESET_CODE_TTL_MS = 10 * 60 * 1000;
+const RESET_REISSUE_MS = 60 * 1000;
+const RESET_MAX_ATTEMPTS = 5;
+const resetIssueTimes = new Map(); // userId -> ms timestamp of last code issue
+const resetAttempts = new Map();   // userId -> consecutive failed code attempts
+
 router.post('/forgot-password', async (req, res, next) => {
   try {
-    const gmail = String((req.body || {}).gmail || '').toLowerCase().trim();
-    if (gmail) {
+    const b = req.body || {};
+    const gmail = String(b.gmail || b.email || '').toLowerCase().trim();
+    if (gmail && isEmail(gmail)) {
       const { rows } = await pool.query('SELECT id FROM users WHERE gmail=$1', [gmail]);
       if (rows.length) {
-        const token = crypto.randomBytes(32).toString('hex');
-        await pool.query('UPDATE users SET password_reset_token_hash=$2, password_reset_expires=$3 WHERE id=$1',
-          [rows[0].id, sha256(token), new Date(Date.now() + 3600000)]);
-        if (!config.mailEnabled && config.nodeEnv === 'development') {
-          console.log(`[dev] password reset token for ${gmail}: ${token}`);
-        } else if (config.mailEnabled) {
-          console.log('[mail] TODO: send reset e-mail via configured provider for', gmail);
+        const userId = rows[0].id;
+        if (Date.now() - (resetIssueTimes.get(userId) || 0) >= RESET_REISSUE_MS) {
+          const code = String(crypto.randomInt(100000, 1000000));
+          await pool.query('UPDATE users SET password_reset_token_hash=$2, password_reset_expires=$3 WHERE id=$1',
+            [userId, sha256(code), new Date(Date.now() + RESET_CODE_TTL_MS)]);
+          resetIssueTimes.set(userId, Date.now());
+          resetAttempts.delete(userId);
+          const sent = await mailer.sendPasswordResetCode(gmail, code);
+          if (!sent && config.nodeEnv === 'development') {
+            // Dev convenience (same as the old stub): without SMTP configured
+            // the code is visible in the SERVER console only, never in the API.
+            console.log(`[dev] password reset code for ${gmail}: ${code}`);
+          }
         }
       }
     }
-    res.json({ ok: true, message: 'If an account exists for that Gmail, a reset link has been sent.' });
+    res.json({ ok: true, message: 'If an account exists for that Gmail, a reset code has been sent.' });
   } catch (err) { next(err); }
 });
 
 router.post('/reset-password', async (req, res, next) => {
   try {
     const b = req.body || {};
-    requireFields(b, ['token', 'new_password']);
-    if (String(b.new_password).length < 6) throw fail(400, 'Password must be at least 6 characters');
+    const gmail = String(b.gmail || b.email || '').toLowerCase().trim();
+    const code = String(b.code || b.token || '').trim();
+    const newPassword = b.new_password != null ? b.new_password : b.newPassword;
+    // Respond with { message } directly (not the global { error } shape):
+    // the app reads `message` on failures, so the user sees the real reason.
+    if (!gmail || !code || newPassword == null || newPassword === '') {
+      return res.status(400).json({ message: 'Gmail, reset code and new password are required' });
+    }
+    if (String(newPassword).length < 6) {
+      return res.status(400).json({ message: 'Password must be at least 6 characters' });
+    }
     const { rows } = await pool.query(
-      'SELECT id FROM users WHERE password_reset_token_hash=$1 AND password_reset_expires > now()', [sha256(b.token)]
+      'SELECT id, password_reset_token_hash, password_reset_expires FROM users WHERE gmail=$1', [gmail]
     );
-    if (!rows.length) throw fail(400, 'Invalid or expired reset token');
+    const user = rows[0];
+    const codeValid = Boolean(user && user.password_reset_token_hash &&
+      user.password_reset_expires && new Date(user.password_reset_expires) > new Date() &&
+      user.password_reset_token_hash === sha256(code));
+    if (!codeValid) {
+      // Count wrong codes against a live (unexpired) code; burn it after
+      // RESET_MAX_ATTEMPTS so a 6-digit code cannot be brute-forced.
+      if (user && user.password_reset_token_hash &&
+          user.password_reset_expires && new Date(user.password_reset_expires) > new Date()) {
+        const attempts = (resetAttempts.get(user.id) || 0) + 1;
+        if (attempts >= RESET_MAX_ATTEMPTS) {
+          await pool.query('UPDATE users SET password_reset_token_hash=NULL, password_reset_expires=NULL WHERE id=$1',
+            [user.id]);
+          resetAttempts.delete(user.id);
+        } else {
+          resetAttempts.set(user.id, attempts);
+        }
+      }
+      return res.status(400).json({ message: 'Invalid or expired reset code' });
+    }
     await pool.query(
       'UPDATE users SET password_hash=$2, password_reset_token_hash=NULL, password_reset_expires=NULL, failed_login_count=0, locked_until=NULL, updated_at=now() WHERE id=$1',
-      [rows[0].id, await bcrypt.hash(String(b.new_password), 12)]
+      [user.id, await bcrypt.hash(String(newPassword), 12)]
     );
-    res.json({ ok: true });
+    resetAttempts.delete(user.id);
+    resetIssueTimes.delete(user.id);
+    res.json({ ok: true, message: 'Password has been reset. Please log in with your new password.' });
   } catch (err) { next(err); }
 });
 

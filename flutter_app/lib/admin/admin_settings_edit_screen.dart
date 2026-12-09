@@ -41,6 +41,14 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
   final _supportTelegram = TextEditingController();
   final _comingSoon = TextEditingController();
 
+  // In-app update (APK-link distribution): the app shows its update popup
+  // when latest_version_code exceeds the installed build's version code.
+  final _latestVersionCode = TextEditingController();
+  final _latestVersionName = TextEditingController();
+  final _updateUrl = TextEditingController();
+  final _updateMessage = TextEditingController();
+  bool _forceUpdate = false;
+
   bool _loading = true;
   bool _saving = false;
 
@@ -64,6 +72,10 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _supportWhatsapp,
       _supportTelegram,
       _comingSoon,
+      _latestVersionCode,
+      _latestVersionName,
+      _updateUrl,
+      _updateMessage,
     ]) {
       c.dispose();
     }
@@ -95,6 +107,15 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _supportTelegram.text = s['support_telegram']?.toString() ?? '';
       _comingSoon.text = s['coming_soon_text']?.toString() ??
           context.read<LanguageController>().t('শীঘ্রই আসছে', 'Coming Soon');
+      _latestVersionCode.text =
+          ((s['latest_version_code'] as num?)?.toInt() ?? 2).toString();
+      _latestVersionName.text = s['latest_version_name']?.toString() ?? '1.1.0';
+      _updateUrl.text = s['update_url']?.toString() ??
+          'https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk';
+      _updateMessage.text = s['update_message']?.toString() ??
+          'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।';
+      _forceUpdate =
+          s['force_update'] == true || s['force_update']?.toString() == 'true';
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
     } finally {
@@ -138,6 +159,11 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
         'support_whatsapp': _supportWhatsapp.text.trim(),
         'support_telegram': _supportTelegram.text.trim(),
         'coming_soon_text': _comingSoon.text.trim(),
+        'latest_version_code': int.parse(_latestVersionCode.text.trim()),
+        'latest_version_name': _latestVersionName.text.trim(),
+        'update_url': _updateUrl.text.trim(),
+        'update_message': _updateMessage.text.trim(),
+        'force_update': _forceUpdate,
       });
       if (mounted) {
         final lang = context.read<LanguageController>();
@@ -301,6 +327,54 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
                           _comingSoon,
                           lang.t('“শীঘ্রই আসছে” লেখা', 'Coming Soon Text'),
                           Icons.rocket_launch_outlined),
+                      _sectionTitle(lang.t('অ্যাপ আপডেট', 'App Update')),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: TextFormField(
+                          controller: _latestVersionCode,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: lang.t('সর্বশেষ ভার্সন কোড',
+                                'Latest Version Code'),
+                            prefixIcon:
+                                const Icon(Icons.system_update_outlined),
+                            helperText: lang.t(
+                                'ইউজারের ইনস্টল করা ভার্সন কোডের চেয়ে বেশি হলেই আপডেট পপআপ দেখাবে',
+                                'Users see the update popup when this is higher than their installed version code'),
+                            helperMaxLines: 2,
+                          ),
+                          validator: _countValidator,
+                        ),
+                      ),
+                      _textField(
+                          _latestVersionName,
+                          lang.t('সর্বশেষ ভার্সনের নাম', 'Latest Version Name'),
+                          Icons.new_releases_outlined,
+                          hint: '1.1.0'),
+                      _textField(
+                          _updateUrl,
+                          lang.t('আপডেট APK-এর লিংক (URL)', 'Update APK URL'),
+                          Icons.link_outlined),
+                      _textField(
+                          _updateMessage,
+                          lang.t('আপডেট পপআপের লেখা', 'Update Popup Message'),
+                          Icons.message_outlined,
+                          maxLines: 2),
+                      SwitchListTile(
+                        value: _forceUpdate,
+                        onChanged: (v) => setState(() => _forceUpdate = v),
+                        activeColor: AppColors.electricBlue,
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(lang.t('জোরপূর্বক আপডেট',
+                            'Force Update')),
+                        subtitle: Text(
+                          lang.t(
+                              'চালু থাকলে ইউজার আপডেট না করে অ্যাপ ব্যবহার করতে পারবে না',
+                              'When on, users cannot dismiss the update popup'),
+                          style: const TextStyle(
+                              color: AppColors.textMuted, fontSize: 12.5),
+                        ),
+                      ),
                       const SizedBox(height: 8),
                       GradientButton(
                         label: lang.t('সেভ করুন', 'Save'),

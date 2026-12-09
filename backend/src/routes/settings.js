@@ -17,7 +17,8 @@ const router = express.Router();
 router.get('/', requireAuth, asyncRoute(async (req, res) => {
   const [minWithdrawPaisa, welcomePaisa, referralPaisa, minRefs, dailyPaisa,
     homeBanner, notice, supportWhatsapp, supportTelegram, comingSoon,
-    activeCategory] = await Promise.all([
+    activeCategory, latestVersionCode, latestVersionName, updateUrl,
+    updateMessage, forceUpdate] = await Promise.all([
     getSetting(null, 'min_withdraw_paisa', 20000),
     getSetting(null, 'welcome_bonus_paisa', 5000),
     getSetting(null, 'referral_bonus_paisa', 2000),
@@ -29,6 +30,14 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     getSetting(null, 'support_telegram', ''),
     getSetting(null, 'coming_soon_text', 'শীঘ্রই আসছে'),
     getSetting(null, 'active_task_category', 'data_entry'),
+    // In-app update (APK-link distribution, no Play Store): the app compares
+    // latestVersionCode with its own version code and, when newer, offers an
+    // in-app download of updateUrl. All five values are admin-editable.
+    getSetting(null, 'latest_version_code', 2),
+    getSetting(null, 'latest_version_name', '1.1.0'),
+    getSetting(null, 'update_url', 'https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk'),
+    getSetting(null, 'update_message', 'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।'),
+    getSetting(null, 'force_update', false),
   ]);
   res.json({
     minWithdraw: toTaka(minWithdrawPaisa),
@@ -42,6 +51,11 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     supportTelegram: String(supportTelegram || ''),
     comingSoonText: String(comingSoon || ''),
     activeTaskCategory: String(activeCategory || 'data_entry'),
+    latestVersionCode: Number(latestVersionCode) || 0,
+    latestVersionName: String(latestVersionName || ''),
+    updateUrl: String(updateUrl || ''),
+    updateMessage: String(updateMessage || ''),
+    forceUpdate: forceUpdate === true || forceUpdate === 'true',
   });
 }));
 

@@ -224,5 +224,10 @@ INSERT INTO app_settings (key, value) VALUES
   ('support_telegram', '""'::jsonb),               -- admin-editable support Telegram handle/link
   ('coming_soon_text', '"শীঘ্রই আসছে"'::jsonb),     -- admin-editable Coming Soon label
   ('telegram_bot_token', '""'::jsonb),             -- server-side only, set via Admin Panel / env
-  ('telegram_chat_id', '""'::jsonb)                 -- server-side only
+  ('telegram_chat_id', '""'::jsonb),               -- server-side only
+  ('latest_version_code', '2'::jsonb),             -- newest APK version code (in-app update check)
+  ('latest_version_name', '"1.1.0"'::jsonb),       -- newest APK version name shown in the update popup
+  ('update_url', '"https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk"'::jsonb), -- APK download link (GitHub latest release)
+  ('update_message', '"নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।"'::jsonb), -- update popup message
+  ('force_update', 'false'::jsonb)                -- true = update popup cannot be dismissed
 ON CONFLICT (key) DO NOTHING;

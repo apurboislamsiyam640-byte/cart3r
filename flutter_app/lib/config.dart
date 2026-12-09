@@ -19,6 +19,13 @@ class AppConfig {
   /// https://cart3r.app/register?ref=USER123
   static const String publicBaseUrl = 'https://cart3r.app';
 
+  /// This build's version, hardcoded (kept in sync with pubspec.yaml by
+  /// hand — no package_info plugin). The in-app update check compares
+  /// [appVersionCode] against the server's `latest_version_code` setting:
+  /// when the server value is higher, the update popup is shown.
+  static const int appVersionCode = 2; // pubspec: 1.1.0+2
+  static const String appVersionName = '1.1.0';
+
   /// Business defaults — mirrors of the server-side AppSettings defaults.
   /// The server is the source of truth; these are only display fallbacks
   /// until settings are fetched from GET /settings.
