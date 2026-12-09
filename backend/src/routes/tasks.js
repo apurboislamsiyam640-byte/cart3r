@@ -9,25 +9,40 @@ const router = express.Router();
 const ACTIVE_CATEGORY = 'data_entry'; // only Data Entry is live in v1
 
 function taskView(t) {
-  return {
+  const workUrl = t.google_sheets_url || t.google_forms_url || '';
+  const view = {
     id: t.id, title: t.title, description: t.description, category: t.category,
     google_sheets_url: t.google_sheets_url, google_forms_url: t.google_forms_url,
     instructions: t.instructions, submission_instructions: t.submission_instructions,
     reward: toTaka(t.reward_paisa), estimated_minutes: t.estimated_minutes,
     deadline: t.deadline, status: t.status, created_at: t.created_at,
+    // camelCase aliases: the Flutter app's AppTask.fromJson parses these keys.
+    workUrl, sheetUrl: t.google_sheets_url || '', formUrl: t.google_forms_url || '',
+    submissionInstructions: t.submission_instructions || '',
+    estimatedMinutes: t.estimated_minutes || 0, createdAt: t.created_at,
   };
+  // Present only when the query joined the caller's own submission (list view).
+  // The app calls the in-progress state 'started'; the DB calls it 'running'.
+  if (t.my_status !== undefined) {
+    view.myStatus = t.my_status === 'running' ? 'started' : t.my_status;
+  }
+  return view;
 }
 
 // List published tasks. Any category other than Data Entry is "coming soon".
 router.get('/', requireAuth, asyncRoute(async (req, res) => {
   const category = String(req.query.category || ACTIVE_CATEGORY);
   if (category !== ACTIVE_CATEGORY) {
-    return res.json({ coming_soon: true, category, tasks: [] });
+    return res.json({ coming_soon: true, category, tasks: [], items: [] });
   }
   const { rows } = await pool.query(
-    "SELECT * FROM tasks WHERE status='published' AND category=$1 ORDER BY created_at DESC", [category]
+    `SELECT t.*, s.status AS my_status FROM tasks t
+     LEFT JOIN task_submissions s ON s.task_id = t.id AND s.user_id = $2
+     WHERE t.status='published' AND t.category=$1 ORDER BY t.created_at DESC`, [category, req.user.id]
   );
-  res.json({ coming_soon: false, category, tasks: rows.map(taskView) });
+  const list = rows.map(taskView);
+  // `items` is the list key the Flutter app's list parser reads.
+  res.json({ coming_soon: false, category, tasks: list, items: list });
 }));
 
 router.get('/mine', requireAuth, asyncRoute(async (req, res) => {
@@ -66,6 +81,9 @@ router.post('/:id/start', requireAuth, asyncRoute(async (req, res) => {
 
 router.post('/:id/submit', requireAuth, asyncRoute(async (req, res) => {
   const b = req.body || {};
+  // Accept the Flutter app's field names as aliases.
+  if (b.note !== undefined && b.submission_note === undefined) b.submission_note = b.note;
+  if (b.proofUrl !== undefined && b.proof_url === undefined) b.proof_url = b.proofUrl;
   let submission;
   await withTx(async (client) => {
     const { rows } = await client.query(

@@ -13,6 +13,8 @@ function view(w) {
     id: w.id, method: w.method, account_number: w.account_number,
     amount: toTaka(w.amount_paisa), status: w.status, transaction_ref: w.transaction_ref,
     paid_at: w.paid_at, admin_note: w.admin_note, created_at: w.created_at,
+    // camelCase aliases: the Flutter app's Withdrawal.fromJson parses these.
+    accountNumber: w.account_number, createdAt: w.created_at,
   };
 }
 
@@ -20,6 +22,8 @@ function view(w) {
 // from available -> pending so it cannot be spent or withdrawn twice.
 router.post('/', requireAuth, asyncRoute(async (req, res) => {
   const b = req.body || {};
+  // Accept the Flutter app's camelCase field name as an alias.
+  if (b.accountNumber !== undefined && b.account_number === undefined) b.account_number = b.accountNumber;
   requireFields(b, ['method', 'account_number', 'amount']);
   if (!METHODS.includes(b.method)) throw fail(400, 'Method must be bkash, nagad or rocket');
   const amountPaisa = toPaisa(b.amount);
@@ -56,14 +60,17 @@ router.post('/', requireAuth, asyncRoute(async (req, res) => {
     await audit(client, req.user.id, 'withdraw.create', 'withdrawal', withdrawal.id, req.ip, { amount: amountPaisa });
   });
   telegram.notifyAdmin(telegram.events.withdrawRequest(withdrawal)).catch(() => {});
-  res.status(201).json({ withdrawal: view(withdrawal) });
+  // The app parses this response directly as the withdrawal object.
+  res.status(201).json(view(withdrawal));
 }));
 
 router.get('/mine', requireAuth, asyncRoute(async (req, res) => {
   const { rows } = await pool.query(
     'SELECT * FROM withdrawals WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100', [req.user.id]
   );
-  res.json({ withdrawals: rows.map(view) });
+  const list = rows.map(view);
+  // `items` is the list key the Flutter app's list parser reads.
+  res.json({ withdrawals: list, items: list });
 }));
 
 module.exports = router;

@@ -20,7 +20,9 @@ router.get('/users', asyncRoute(async (req, res) => {
     `SELECT * FROM users WHERE ($3='' OR full_name ILIKE '%'||$3||'%' OR gmail ILIKE '%'||$3||'%' OR whatsapp_number ILIKE '%'||$3||'%')
      ORDER BY created_at DESC LIMIT $1 OFFSET $2`, [limit, offset, q]
   );
-  res.json({ users: rows.map(userView) });
+  const list = rows.map(userView);
+  // `items` is the list key the Flutter app's list parser reads.
+  res.json({ users: list, items: list });
 }));
 
 router.get('/users/:id', asyncRoute(async (req, res) => {
@@ -46,6 +48,18 @@ router.post('/users/:id/restore', asyncRoute(async (req, res) => res.json({ user
 // ------------------------------------------------------------------ tasks
 router.post('/tasks', asyncRoute(async (req, res) => {
   const b = req.body || {};
+  // Accept the Flutter app's field names as aliases: it sends a single
+  // workUrl (Sheets or Forms link), estimatedMinutes and published.
+  if (b.workUrl !== undefined) {
+    const url = String(b.workUrl);
+    if (/forms\.gle|docs\.google\.com\/forms/.test(url)) {
+      if (b.google_forms_url === undefined) b.google_forms_url = url;
+    } else if (b.google_sheets_url === undefined) {
+      b.google_sheets_url = url;
+    }
+  }
+  if (b.estimatedMinutes !== undefined && b.estimated_minutes === undefined) b.estimated_minutes = b.estimatedMinutes;
+  if (b.submissionInstructions !== undefined && b.submission_instructions === undefined) b.submission_instructions = b.submissionInstructions;
   if (!b.title) throw fail(400, 'title is required');
   const category = b.category || 'data_entry';
   const defReward = Number(await getSetting(null, 'default_task_reward_paisa', 1000));
@@ -56,10 +70,11 @@ router.post('/tasks', asyncRoute(async (req, res) => {
     [String(b.title).trim(), b.description || '', category, b.google_sheets_url || null, b.google_forms_url || null,
      b.instructions || '', b.submission_instructions || '',
      b.reward !== undefined ? toPaisa(b.reward) : defReward,
-     b.estimated_minutes || null, b.deadline || null, b.publish ? 'published' : 'draft', req.user.id]
+     b.estimated_minutes || null, b.deadline || null, (b.publish || b.published) ? 'published' : 'draft', req.user.id]
   );
   await audit(pool, req.user.id, 'admin.task_create', 'task', rows[0].id, req.ip, {});
-  res.status(201).json({ task: taskView(rows[0]) });
+  // The app parses this response directly as the task object.
+  res.status(201).json(taskView(rows[0]));
 }));
 
 router.put('/tasks/:id', asyncRoute(async (req, res) => {
@@ -173,8 +188,19 @@ router.post('/referrals/:id/reject', asyncRoute(async (req, res) => {
 // ------------------------------------------------------------- withdrawals
 router.get('/withdrawals', asyncRoute(async (req, res) => {
   const status = String(req.query.status || 'pending');
-  const { rows } = await pool.query('SELECT * FROM withdrawals WHERE status=$1 ORDER BY created_at ASC LIMIT 200', [status]);
-  res.json({ withdrawals: rows.map(withdrawalView) });
+  const { rows } = await pool.query(
+    `SELECT w.*, u.full_name AS user_full_name FROM withdrawals w
+     LEFT JOIN users u ON u.id = w.user_id
+     WHERE w.status=$1 ORDER BY w.created_at ASC LIMIT 200`, [status]
+  );
+  // The app shows who requested each withdrawal (Withdrawal.userName) and
+  // reads lists from the `items` key.
+  const list = rows.map((w) => ({
+    ...withdrawalView(w),
+    userName: w.user_full_name || null,
+    user: { name: w.user_full_name || null },
+  }));
+  res.json({ withdrawals: list, items: list });
 }));
 
 async function transitionWithdrawal(req, fromStatuses, toStatus, extra) {
@@ -218,6 +244,23 @@ router.post('/withdrawals/:id/process', asyncRoute(async (req, res) => res.json(
 router.post('/withdrawals/:id/approve', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['pending', 'processing'], 'approved')) })));
 router.post('/withdrawals/:id/reject', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['pending', 'processing', 'approved'], 'rejected', { refund: true })) })));
 router.post('/withdrawals/:id/pay', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['approved', 'processing'], 'paid', { pay: true })) })));
+
+// ------------------------------------------------------------------ stats
+// Dashboard counters for the app's Admin Panel home. Keys are the camelCase
+// names AdminPanelScreen reads; money is in taka (it is passed through the
+// app's formatTaka). pendingSubmissions / pendingWithdrawals use the same
+// definitions as /admin/reports below.
+router.get('/stats', asyncRoute(async (req, res) => {
+  const one = async (sql) => (await pool.query(sql)).rows[0].v;
+  res.json({
+    totalUsers: await one('SELECT COUNT(*)::int AS v FROM users'),
+    newUsers: await one('SELECT COUNT(*)::int AS v FROM users WHERE created_at >= CURRENT_DATE'),
+    pendingSubmissions: await one("SELECT COUNT(*)::int AS v FROM task_submissions WHERE status='submitted'"),
+    pendingWithdrawals: await one("SELECT COUNT(*)::int AS v FROM withdrawals WHERE status IN ('pending','processing','approved')"),
+    totalWelcomeBonus: toTaka(await one("SELECT COALESCE(SUM(amount_paisa),0) AS v FROM transactions WHERE type='welcome_bonus'")),
+    totalReferrals: await one('SELECT COUNT(*)::int AS v FROM referrals'),
+  });
+}));
 
 // ---------------------------------------------------------------- reports
 router.get('/reports', asyncRoute(async (req, res) => {
@@ -284,6 +327,35 @@ router.put('/settings', asyncRoute(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Telegram settings as sent by the app's Telegram settings screen
+// ({ botToken, chatId }). Stored in the same app_settings keys the generic
+// PUT /settings writes; services/telegram.js reads them from there.
+// SECURITY: the token value is never logged and never audited — only the
+// key names are recorded, exactly like PUT /settings above.
+router.put('/settings/telegram', asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  await withTx(async (client) => {
+    const keys = [];
+    if (b.botToken !== undefined) { await setSetting(client, 'telegram_bot_token', String(b.botToken), req.user.id); keys.push('telegram_bot_token'); }
+    if (b.chatId !== undefined) { await setSetting(client, 'telegram_chat_id', String(b.chatId), req.user.id); keys.push('telegram_chat_id'); }
+    await audit(client, req.user.id, 'admin.telegram_settings_update', 'app_settings', null, req.ip, { keys });
+  });
+  res.json({ ok: true });
+}));
+
+// Admin Panel unlock gate (the app's AdminGateScreen). The caller has
+// already passed requireAdmin (valid token + server-side admin role); this
+// additionally verifies the admin's OWN account password against
+// users.password_hash. A mismatch is an expected outcome, not an exception:
+// the app branches on { verified: false } and shows its own "incorrect
+// password" message, so it is returned as a 200.
+router.post('/verify', asyncRoute(async (req, res) => {
+  const password = String((req.body || {}).password || '');
+  const verified = password.length > 0 && await bcrypt.compare(password, req.user.password_hash);
+  if (verified) await audit(pool, req.user.id, 'admin.panel_verify', 'admin', req.user.id, req.ip, {});
+  res.json({ verified });
+}));
+
 // Optional Admin Panel PIN (second lock inside the app; still no substitute
 // for the server-side role check above).
 router.post('/pin/set', asyncRoute(async (req, res) => {
@@ -301,13 +373,19 @@ router.post('/pin/verify', asyncRoute(async (req, res) => {
 }));
 
 // -------------------------------------------------------------- broadcast
-router.post('/notifications/broadcast', asyncRoute(async (req, res) => {
+// A broadcast is a single notifications row with user_id NULL; every user's
+// inbox query (GET /api/notifications) includes those rows, so all active
+// users see it. The app's announcement composer posts to /notifications;
+// /notifications/broadcast is the original path — both share this handler.
+async function broadcastNotification(req, res) {
   const b = req.body || {};
   if (!b.title) throw fail(400, 'title is required');
   await createNotification(pool, { userId: null, type: b.type || 'announcement', title: String(b.title), body: b.body || '' });
   await audit(pool, req.user.id, 'admin.broadcast', 'notification', null, req.ip, { title: b.title });
   res.json({ ok: true });
-}));
+}
+router.post('/notifications', asyncRoute(broadcastNotification));
+router.post('/notifications/broadcast', asyncRoute(broadcastNotification));
 
 router.get('/audit-logs', asyncRoute(async (req, res) => {
   const { limit, offset } = pageParams(req);

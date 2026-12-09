@@ -19,6 +19,7 @@ app.use('/api/settings', require('./routes/settings'));
 app.use('/api/wallet', require('./routes/wallet'));
 app.use('/api/tasks', require('./routes/tasks'));
 app.use('/api/referrals', require('./routes/referrals'));
+app.use('/api/rewards', require('./routes/rewards'));
 app.use('/api/withdrawals', require('./routes/withdrawals'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/admin', require('./routes/admin'));

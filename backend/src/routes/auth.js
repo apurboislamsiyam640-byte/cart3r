@@ -32,6 +32,12 @@ async function credit(client, userId, type, amountPaisa, relatedType, relatedId,
 router.post('/register', async (req, res, next) => {
   try {
     const b = req.body || {};
+    // Accept the Flutter app's field names as aliases of the canonical ones.
+    if (b.name !== undefined && b.full_name === undefined) b.full_name = b.name;
+    if (b.email !== undefined && b.gmail === undefined) b.gmail = b.email;
+    if (b.whatsapp !== undefined && b.whatsapp_number === undefined) b.whatsapp_number = b.whatsapp;
+    if (b.referralCode !== undefined && b.referral_code === undefined) b.referral_code = b.referralCode;
+    if (b.appInstanceId !== undefined && b.app_instance_id === undefined) b.app_instance_id = b.appInstanceId;
     requireFields(b, ['full_name', 'gmail', 'whatsapp_number', 'password']);
     const gmail = String(b.gmail).toLowerCase().trim();
     const whatsapp = String(b.whatsapp_number).trim();
@@ -135,7 +141,9 @@ router.post('/login', async (req, res, next) => {
 });
 
 // ------------------------------------------------------- session / profile
-router.get('/me', requireAuth, (req, res) => res.json({ user: userView(req.user) }));
+// The app parses this response directly as the user object (AppUser.fromJson),
+// so it is returned flat rather than wrapped in { user: ... }.
+router.get('/me', requireAuth, (req, res) => res.json(userView(req.user)));
 
 router.put('/me', requireAuth, async (req, res, next) => {
   try {
@@ -163,6 +171,9 @@ router.put('/me', requireAuth, async (req, res, next) => {
 router.post('/change-password', requireAuth, async (req, res, next) => {
   try {
     const b = req.body || {};
+    // Accept the Flutter app's camelCase field names as aliases.
+    if (b.currentPassword !== undefined && b.current_password === undefined) b.current_password = b.currentPassword;
+    if (b.newPassword !== undefined && b.new_password === undefined) b.new_password = b.newPassword;
     requireFields(b, ['current_password', 'new_password']);
     if (String(b.new_password).length < 6) throw fail(400, 'Password must be at least 6 characters');
     if (!(await bcrypt.compare(String(b.current_password), req.user.password_hash))) throw fail(401, 'Current password is incorrect');

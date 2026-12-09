@@ -39,7 +39,7 @@ async function audit(client, actorUserId, action, entityType, entityId, ip, meta
 
 function walletView(w) {
   if (!w) return null;
-  return {
+  const view = {
     available_balance: toTaka(w.available_paisa),
     pending_balance: toTaka(w.pending_paisa),
     total_balance: toTaka(Number(w.available_paisa) + Number(w.pending_paisa)),
@@ -48,14 +48,33 @@ function walletView(w) {
     referral_earnings: toTaka(w.referral_earnings_paisa),
     total_withdrawn: toTaka(w.total_withdrawn_paisa),
   };
+  // camelCase aliases: the Flutter app's Wallet.fromJson parses these keys.
+  view.availableBalance = view.available_balance;
+  view.pendingBalance = view.pending_balance;
+  view.totalBalance = view.total_balance;
+  view.balance = view.total_balance;
+  view.welcomeBonus = view.welcome_bonus;
+  view.taskEarnings = view.task_earnings;
+  view.referralEarnings = view.referral_earnings;
+  view.totalWithdrawn = view.total_withdrawn;
+  return view;
 }
 function userView(u) {
   if (!u) return null;
+  // The Flutter app's AppUser model has a single suspended state:
+  // isSuspended == (status == 'suspended'). The DB distinguishes 'banned'
+  // (hard ban) from 'suspended', so `status` carries the app-facing value
+  // and the raw DB value stays available as `account_status`.
+  const appStatus = u.status === 'banned' ? 'suspended' : u.status;
   return {
     id: u.id, full_name: u.full_name, gmail: u.gmail, whatsapp_number: u.whatsapp_number,
-    role: u.role, status: u.status, is_verified: u.is_verified,
+    role: u.role, status: appStatus, account_status: u.status, is_verified: u.is_verified,
     referral_code: u.referral_code, referred_by_user_id: u.referred_by_user_id,
     last_login_at: u.last_login_at, created_at: u.created_at,
+    // camelCase aliases: the Flutter app's AppUser.fromJson parses these keys.
+    name: u.full_name, email: u.gmail, whatsapp: u.whatsapp_number,
+    referralCode: u.referral_code, verified: u.is_verified === true,
+    createdAt: u.created_at,
   };
 }
 function asyncRoute(fn) {

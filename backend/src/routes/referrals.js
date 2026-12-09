@@ -19,11 +19,16 @@ router.get('/me', requireAuth, asyncRoute(async (req, res) => {
      FROM referrals r JOIN users u ON u.id=r.referred_user_id
      WHERE r.referrer_user_id=$1 ORDER BY r.created_at DESC LIMIT 100`, [req.user.id]
   );
+  const link = `${config.appPublicUrl}/register?ref=${code}`;
+  const totalBonus = toTaka(stats.earned);
   res.json({
     referral_code: code,
-    referral_link: `${config.appPublicUrl}/register?ref=${code}`,
+    referral_link: link,
     total_referrals: stats.total,
-    total_bonus: toTaka(stats.earned),
+    total_bonus: totalBonus,
+    // camelCase aliases: the Flutter app's ReferralInfo.fromJson parses these.
+    code, referralCode: code, link, referralLink: link,
+    totalReferrals: stats.total, totalBonus, totalReferralEarnings: totalBonus,
     referrals: rows.map((r) => ({ id: r.id, referred_name: r.referred_name, status: r.status, reward: toTaka(r.reward_paisa), created_at: r.created_at })),
   });
 }));

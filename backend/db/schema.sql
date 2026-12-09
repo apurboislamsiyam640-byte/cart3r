@@ -56,7 +56,7 @@ CREATE TABLE IF NOT EXISTS transactions (
   id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   type            TEXT NOT NULL CHECK (type IN (
-                    'welcome_bonus','referral_bonus','task_reward','daily_reward',
+                    'welcome_bonus','referral_bonus','task_reward','daily_reward','daily_bonus',
                     'withdraw_hold','withdraw_refund','withdraw_paid','admin_adjustment')),
   amount_paisa    BIGINT NOT NULL,             -- signed: credit +, debit -
   balance_after_paisa BIGINT NOT NULL,
@@ -68,6 +68,31 @@ CREATE TABLE IF NOT EXISTS transactions (
   created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_transactions_user_created ON transactions(user_id, created_at DESC);
+
+-- Migration for databases created before 'daily_bonus' was allowed: the
+-- CREATE TABLE above is IF NOT EXISTS, so an existing transactions table
+-- still carries the old CHECK. Drop any type CHECK that lacks 'daily_bonus'
+-- and re-add the widened one. Idempotent — safe on every setup run.
+DO $$
+DECLARE c record;
+BEGIN
+  FOR c IN
+    SELECT conname FROM pg_constraint
+     WHERE conrelid = 'transactions'::regclass AND contype = 'c'
+       AND pg_get_constraintdef(oid) LIKE '%daily_reward%'
+       AND pg_get_constraintdef(oid) NOT LIKE '%daily_bonus%'
+  LOOP
+    EXECUTE format('ALTER TABLE transactions DROP CONSTRAINT %I', c.conname);
+  END LOOP;
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_constraint
+     WHERE conrelid = 'transactions'::regclass AND conname = 'transactions_type_check'
+  ) THEN
+    ALTER TABLE transactions ADD CONSTRAINT transactions_type_check CHECK (type IN (
+      'welcome_bonus','referral_bonus','task_reward','daily_reward','daily_bonus',
+      'withdraw_hold','withdraw_refund','withdraw_paid','admin_adjustment'));
+  END IF;
+END $$;
 
 -- ------------------------------------------------------------------ tasks
 CREATE TABLE IF NOT EXISTS tasks (
