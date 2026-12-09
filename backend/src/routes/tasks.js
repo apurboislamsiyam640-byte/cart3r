@@ -91,9 +91,9 @@ router.post('/:id/submit', requireAuth, asyncRoute(async (req, res) => {
     );
     if (!rows.length || rows[0].status !== 'running') throw fail(400, 'Start the task before submitting it');
     const upd = await client.query(
-      `UPDATE task_submissions SET status='submitted', submission_note=$3, proof_url=$4,
+      `UPDATE task_submissions SET status='submitted', submission_note=$2, proof_url=$3,
          submitted_at=now(), updated_at=now() WHERE id=$1 AND status='running' RETURNING *`,
-      [rows[0].id, req.user.id, b.submission_note || null, b.proof_url || null]
+      [rows[0].id, b.submission_note || null, b.proof_url || null]
     );
     submission = upd.rows[0];
   });
