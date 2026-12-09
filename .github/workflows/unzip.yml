@@ -1,0 +1,24 @@
+name: Unzip project
+on:
+  workflow_dispatch:
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Unzip project into repo root
+        run: |
+          mkdir -p /tmp/unz
+          unzip -o CART3R.zip -d /tmp/unz
+          cp -a /tmp/unz/cart3r/. .
+          rm -f CART3R.zip
+          rm -rf backend/node_modules
+      - name: Commit files
+        run: |
+          git config user.name "cart3r-bot"
+          git config user.email "cart3r-bot@users.noreply.github.com"
+          git add -A
+          git commit -m "Add CART3R project files" || echo "nothing to commit"
+          git push
