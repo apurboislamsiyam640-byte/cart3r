@@ -71,7 +71,9 @@ class ApiService {
     String method,
     String path, {
     Map<String, dynamic>? body,
+    Duration? timeout,
   }) async {
+    final effectiveTimeout = timeout ?? AppConfig.requestTimeout;
     final http.Response res;
     try {
       final uri = _uri(path);
@@ -79,16 +81,14 @@ class ApiService {
       res = await switch (method) {
         'POST' => _client
             .post(uri, headers: _headers, body: encoded)
-            .timeout(AppConfig.requestTimeout),
+            .timeout(effectiveTimeout),
         'PUT' => _client
             .put(uri, headers: _headers, body: encoded)
-            .timeout(AppConfig.requestTimeout),
+            .timeout(effectiveTimeout),
         'DELETE' => _client
             .delete(uri, headers: _headers, body: encoded)
-            .timeout(AppConfig.requestTimeout),
-        _ => _client.get(uri, headers: _headers).timeout(
-              AppConfig.requestTimeout,
-            ),
+            .timeout(effectiveTimeout),
+        _ => _client.get(uri, headers: _headers).timeout(effectiveTimeout),
       };
     } catch (_) {
       throw const ApiException(
@@ -127,8 +127,27 @@ class ApiService {
   }
 
   Future<Map<String, dynamic>> _postMap(String path,
-          [Map<String, dynamic>? body]) async =>
-      (await _request('POST', path, body: body)) as Map<String, dynamic>;
+          [Map<String, dynamic>? body, Duration? timeout]) async =>
+      (await _request('POST', path, body: body, timeout: timeout))
+          as Map<String, dynamic>;
+
+  /// Best-effort wake-up ping for the free-tier backend: a cold serverless
+  /// function + database can take many seconds to answer the first real
+  /// request, which used to surface as a false "server unreachable" error
+  /// on login / registration. Fire-and-forget — every error is swallowed
+  /// and the result is never used.
+  Future<void> warmUp() async {
+    try {
+      var base = AppConfig.apiBaseUrl;
+      if (base.endsWith('/')) base = base.substring(0, base.length - 1);
+      if (base.endsWith('/api')) base = base.substring(0, base.length - 4);
+      await _client
+          .get(Uri.parse('$base/health'))
+          .timeout(const Duration(seconds: 10));
+    } catch (_) {
+      // Waking the server is best-effort only.
+    }
+  }
 
   Future<List<dynamic>> _getList(String path) async {
     final data = await _request('GET', path);
@@ -152,7 +171,7 @@ class ApiService {
       'password': password,
       if (referralCode != null && referralCode.isNotEmpty)
         'referralCode': referralCode,
-    });
+    }, AppConfig.authTimeout);
     return (
       token: data['token']?.toString() ?? '',
       user: AppUser.fromJson((data['user'] as Map).cast<String, dynamic>()),
@@ -167,7 +186,7 @@ class ApiService {
     final data = await _postMap('/auth/login', {
       'identifier': identifier,
       'password': password,
-    });
+    }, AppConfig.authTimeout);
     return (
       token: data['token']?.toString() ?? '',
       user: AppUser.fromJson((data['user'] as Map).cast<String, dynamic>()),

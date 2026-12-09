@@ -10,6 +10,10 @@ import 'theme/app_theme.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // Wake the free-tier backend (serverless cold start + database) while
+  // the splash is on screen, so login / registration don't pay the full
+  // wake-up delay. Fire-and-forget — errors are swallowed inside.
+  ApiService().warmUp();
   runApp(const Cart3rApp());
 }
 

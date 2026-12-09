@@ -24,6 +24,14 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _obscure = true;
 
   @override
+  void initState() {
+    super.initState();
+    // Wake the (possibly cold) server while the user types, so the login
+    // request itself answers fast. Fire-and-forget.
+    context.read<ApiService>().warmUp();
+  }
+
+  @override
   void dispose() {
     _identifier.dispose();
     _password.dispose();

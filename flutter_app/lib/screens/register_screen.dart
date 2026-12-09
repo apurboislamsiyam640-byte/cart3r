@@ -30,6 +30,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
   bool _obscure = true;
 
   @override
+  void initState() {
+    super.initState();
+    // Wake the (possibly cold) server while the user fills the form, so
+    // the registration request itself answers fast. Fire-and-forget.
+    context.read<ApiService>().warmUp();
+  }
+
+  @override
   void dispose() {
     for (final c in [_name, _whatsapp, _email, _password, _referral]) {
       c.dispose();

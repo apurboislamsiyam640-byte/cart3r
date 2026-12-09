@@ -23,8 +23,8 @@ class AppConfig {
   /// hand — no package_info plugin). The in-app update check compares
   /// [appVersionCode] against the server's `latest_version_code` setting:
   /// when the server value is higher, the update popup is shown.
-  static const int appVersionCode = 2; // pubspec: 1.1.0+2
-  static const String appVersionName = '1.1.0';
+  static const int appVersionCode = 3; // pubspec: 1.1.1+3
+  static const String appVersionName = '1.1.1';
 
   /// Business defaults — mirrors of the server-side AppSettings defaults.
   /// The server is the source of truth; these are only display fallbacks
@@ -34,4 +34,10 @@ class AppConfig {
   static const double referralBonus = 20; // ৳20 to the referral owner
 
   static const Duration requestTimeout = Duration(seconds: 20);
+
+  /// Longer timeout for login / registration only: on slow mobile networks
+  /// a cold free-tier server can take well over 20s to answer, and a
+  /// request that times out on the phone may still have succeeded on the
+  /// server (the classic "already registered" on the second attempt).
+  static const Duration authTimeout = Duration(seconds: 45);
 }

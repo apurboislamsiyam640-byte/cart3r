@@ -1,1 +1,1 @@
-{"buildCommand":"node scripts/setup-db.js","functions":{"api/index.js":{"maxDuration":60}},"installCommand":"npm install","rewrites":[{"destination":"/api/index.js","source":"/(.*)"}]}
+{"buildCommand":"node scripts/setup-db.js","functions":{"api/index.js":{"maxDuration":60,"regions":["sin1"]}},"installCommand":"npm install","rewrites":[{"destination":"/api/index.js","source":"/(.*)"}]}

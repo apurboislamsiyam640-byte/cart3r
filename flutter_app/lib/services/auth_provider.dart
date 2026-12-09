@@ -50,8 +50,23 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> login(String identifier, String password) async {
-    final result = await api.login(identifier: identifier, password: password);
+    final result = await _loginWithRetry(identifier, password);
     await _saveSession(result.token, result.user);
+  }
+
+  /// One automatic retry when the request never got an answer at all —
+  /// a timeout / connection failure surfaces as an [ApiException] with a
+  /// null statusCode. On a cold free-tier server the first attempt wakes
+  /// the backend, so the retry usually lands at once. Real HTTP answers
+  /// (401 wrong password, 423 temporarily locked, ...) are NOT retried.
+  Future<({String token, AppUser user})> _loginWithRetry(
+      String identifier, String password) async {
+    try {
+      return await api.login(identifier: identifier, password: password);
+    } on ApiException catch (e) {
+      if (e.statusCode != null) rethrow;
+      return api.login(identifier: identifier, password: password);
+    }
   }
 
   Future<void> register({
@@ -61,14 +76,31 @@ class AuthProvider extends ChangeNotifier {
     required String password,
     String? referralCode,
   }) async {
-    final result = await api.register(
-      name: name,
-      whatsapp: whatsapp,
-      email: email,
-      password: password,
-      referralCode: referralCode,
-    );
-    await _saveSession(result.token, result.user);
+    try {
+      final result = await api.register(
+        name: name,
+        whatsapp: whatsapp,
+        email: email,
+        password: password,
+        referralCode: referralCode,
+      );
+      await _saveSession(result.token, result.user);
+    } on ApiException catch (e) {
+      // Slow-network trap: the registration can succeed on the server
+      // while its answer never reaches the phone (timeout — statusCode
+      // null), and a repeat attempt then answers 409 "already
+      // registered". In both cases one login with the same Gmail +
+      // password tells the truth: if it succeeds, the account exists and
+      // is ours, so we proceed exactly like a fresh registration; if it
+      // fails, the ORIGINAL register error is the one worth showing.
+      // Exactly one fallback attempt — no loop.
+      if (e.statusCode != null && e.statusCode != 409) rethrow;
+      try {
+        await login(email, password);
+      } catch (_) {
+        throw e;
+      }
+    }
   }
 
   Future<void> refreshUser() async {
