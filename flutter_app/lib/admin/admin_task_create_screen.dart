@@ -1,0 +1,181 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/api_service.dart';
+import '../widgets/common_widgets.dart';
+
+/// Admin: create a Data Entry task. The admin pastes a Google Sheets or
+/// Google Forms link; once saved, the task is published to all users'
+/// dashboards. Users open the link from Task Details, do the work, submit,
+/// and the admin approves/rejects the submission (reward is server-side).
+class AdminTaskCreateScreen extends StatefulWidget {
+  const AdminTaskCreateScreen({super.key});
+
+  @override
+  State<AdminTaskCreateScreen> createState() => _AdminTaskCreateScreenState();
+}
+
+class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
+  final _formKey = GlobalKey<FormState>();
+  final _title = TextEditingController();
+  final _description = TextEditingController();
+  final _workUrl = TextEditingController();
+  final _instructions = TextEditingController();
+  final _reward = TextEditingController(text: '10');
+  final _minutes = TextEditingController(text: '15');
+  DateTime? _deadline;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    for (final c in [
+      _title,
+      _description,
+      _workUrl,
+      _instructions,
+      _reward,
+      _minutes,
+    ]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    setState(() => _saving = true);
+    try {
+      await context.read<ApiService>().adminCreateTask(
+            title: _title.text.trim(),
+            description: _description.text.trim(),
+            workUrl: _workUrl.text.trim(),
+            reward: double.parse(_reward.text.trim()),
+            estimatedMinutes: int.tryParse(_minutes.text.trim()) ?? 0,
+            instructions: _instructions.text.trim(),
+            deadline: _deadline,
+          );
+      if (mounted) {
+        showMessage(context, 'টাস্ক তৈরি ও Publish হয়েছে!');
+        Navigator.of(context).pop();
+      }
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GradientScaffold(
+      appBar: AppBar(title: const Text('নতুন টাস্ক তৈরি')),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextFormField(
+                  controller: _title,
+                  decoration: const InputDecoration(labelText: 'টাস্কের নাম'),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'নাম লিখুন' : null,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _description,
+                  maxLines: 2,
+                  decoration:
+                      const InputDecoration(labelText: 'টাস্কের বিবরণ'),
+                  validator: (v) =>
+                      (v == null || v.trim().isEmpty) ? 'বিবরণ লিখুন' : null,
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _workUrl,
+                  keyboardType: TextInputType.url,
+                  decoration: const InputDecoration(
+                    labelText: 'Google Sheets / Forms লিংক',
+                    hintText: 'https://docs.google.com/...',
+                  ),
+                  validator: (v) {
+                    final value = (v ?? '').trim();
+                    if (!value.startsWith('http')) return 'সঠিক লিংক দিন';
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 8),
+                const Text(
+                  'লিংকের Sharing সেটিং ঠিক রাখুন যাতে ইউজাররা খুলতে পারে। সেভ করলেই টাস্ক সবার ড্যাশবোর্ডে দেখা যাবে।',
+                  style: TextStyle(color: Colors.white60, fontSize: 12.5),
+                ),
+                const SizedBox(height: 14),
+                TextFormField(
+                  controller: _instructions,
+                  maxLines: 3,
+                  decoration:
+                      const InputDecoration(labelText: 'টাস্কের নির্দেশনা'),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    Expanded(
+                      child: TextFormField(
+                        controller: _reward,
+                        keyboardType: const TextInputType.numberWithOptions(
+                            decimal: true),
+                        decoration: const InputDecoration(
+                            labelText: 'Reward (৳)'),
+                        validator: (v) =>
+                            double.tryParse((v ?? '').trim()) == null
+                                ? 'টাকার পরিমাণ লিখুন'
+                                : null,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        controller: _minutes,
+                        keyboardType: TextInputType.number,
+                        decoration: const InputDecoration(
+                            labelText: 'আনুমানিক সময় (মিনিট)'),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                OutlinedButton.icon(
+                  onPressed: () async {
+                    final picked = await showDatePicker(
+                      context: context,
+                      firstDate: DateTime.now(),
+                      lastDate:
+                          DateTime.now().add(const Duration(days: 365)),
+                      initialDate: _deadline ??
+                          DateTime.now().add(const Duration(days: 7)),
+                    );
+                    if (picked != null) {
+                      setState(() => _deadline = picked);
+                    }
+                  },
+                  icon: const Icon(Icons.event),
+                  label: Text(_deadline == null
+                      ? 'Deadline বেছে নিন (ঐচ্ছিক)'
+                      : 'Deadline: ${_deadline!.day}/${_deadline!.month}/${_deadline!.year}'),
+                ),
+                const SizedBox(height: 22),
+                GradientButton(
+                  label: 'টাস্ক তৈরি ও Publish করুন',
+                  loading: _saving,
+                  onPressed: _saving ? null : _save,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

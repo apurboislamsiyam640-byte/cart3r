@@ -1,0 +1,318 @@
+'use strict';
+const express = require('express');
+const bcrypt = require('bcryptjs');
+const { pool, withTx, getSetting, setSetting } = require('../db');
+const { requireAdmin } = require('../middleware/auth');
+const { fail, toPaisa, toTaka, txRef, audit, userView, pageParams, asyncRoute } = require('../utils');
+const { createNotification } = require('../services/notifications');
+const { credit } = require('./auth');
+const { taskView } = require('./tasks');
+const withdrawalView = require('./withdrawals').view;
+
+const router = express.Router();
+router.use(requireAdmin); // every admin route: server-side role check
+
+// ------------------------------------------------------------------ users
+router.get('/users', asyncRoute(async (req, res) => {
+  const { limit, offset } = pageParams(req);
+  const q = String(req.query.q || '').trim();
+  const { rows } = await pool.query(
+    `SELECT * FROM users WHERE ($3='' OR full_name ILIKE '%'||$3||'%' OR gmail ILIKE '%'||$3||'%' OR whatsapp_number ILIKE '%'||$3||'%')
+     ORDER BY created_at DESC LIMIT $1 OFFSET $2`, [limit, offset, q]
+  );
+  res.json({ users: rows.map(userView) });
+}));
+
+router.get('/users/:id', asyncRoute(async (req, res) => {
+  const user = (await pool.query('SELECT * FROM users WHERE id=$1', [req.params.id])).rows[0];
+  if (!user) throw fail(404, 'User not found');
+  const wallet = (await pool.query('SELECT * FROM wallets WHERE user_id=$1', [req.params.id])).rows[0];
+  const refs = (await pool.query('SELECT COUNT(*)::int AS c FROM referrals WHERE referrer_user_id=$1', [req.params.id])).rows[0];
+  res.json({ user: userView(user), wallet: wallet || null, referral_count: refs.c });
+}));
+
+async function setUserStatus(req, status, action) {
+  const { rows } = await pool.query(
+    'UPDATE users SET status=$2, updated_at=now() WHERE id=$1 RETURNING *', [req.params.id, status]
+  );
+  if (!rows.length) throw fail(404, 'User not found');
+  await audit(pool, req.user.id, action, 'user', req.params.id, req.ip, {});
+  return rows[0];
+}
+router.post('/users/:id/ban', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'banned', 'admin.user_ban')) })));
+router.post('/users/:id/suspend', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'suspended', 'admin.user_suspend')) })));
+router.post('/users/:id/restore', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'active', 'admin.user_restore')) })));
+
+// ------------------------------------------------------------------ tasks
+router.post('/tasks', asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  if (!b.title) throw fail(400, 'title is required');
+  const category = b.category || 'data_entry';
+  const defReward = Number(await getSetting(null, 'default_task_reward_paisa', 1000));
+  const { rows } = await pool.query(
+    `INSERT INTO tasks(title, description, category, google_sheets_url, google_forms_url, instructions,
+       submission_instructions, reward_paisa, estimated_minutes, deadline, status, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+    [String(b.title).trim(), b.description || '', category, b.google_sheets_url || null, b.google_forms_url || null,
+     b.instructions || '', b.submission_instructions || '',
+     b.reward !== undefined ? toPaisa(b.reward) : defReward,
+     b.estimated_minutes || null, b.deadline || null, b.publish ? 'published' : 'draft', req.user.id]
+  );
+  await audit(pool, req.user.id, 'admin.task_create', 'task', rows[0].id, req.ip, {});
+  res.status(201).json({ task: taskView(rows[0]) });
+}));
+
+router.put('/tasks/:id', asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  const { rows } = await pool.query(
+    `UPDATE tasks SET
+       title=COALESCE($2,title), description=COALESCE($3,description),
+       google_sheets_url=COALESCE($4,google_sheets_url), google_forms_url=COALESCE($5,google_forms_url),
+       instructions=COALESCE($6,instructions), submission_instructions=COALESCE($7,submission_instructions),
+       reward_paisa=COALESCE($8,reward_paisa), estimated_minutes=COALESCE($9,estimated_minutes),
+       deadline=COALESCE($10,deadline), updated_at=now()
+     WHERE id=$1 RETURNING *`,
+    [req.params.id, b.title || null, b.description ?? null, b.google_sheets_url || null, b.google_forms_url || null,
+     b.instructions ?? null, b.submission_instructions ?? null,
+     b.reward !== undefined ? toPaisa(b.reward) : null, b.estimated_minutes || null, b.deadline || null]
+  );
+  if (!rows.length) throw fail(404, 'Task not found');
+  res.json({ task: taskView(rows[0]) });
+}));
+
+router.delete('/tasks/:id', asyncRoute(async (req, res) => {
+  await pool.query('DELETE FROM tasks WHERE id=$1', [req.params.id]);
+  await audit(pool, req.user.id, 'admin.task_delete', 'task', req.params.id, req.ip, {});
+  res.json({ ok: true });
+}));
+
+async function setTaskStatus(req, status) {
+  const { rows } = await pool.query('UPDATE tasks SET status=$2, updated_at=now() WHERE id=$1 RETURNING *', [req.params.id, status]);
+  if (!rows.length) throw fail(404, 'Task not found');
+  return rows[0];
+}
+router.post('/tasks/:id/publish', asyncRoute(async (req, res) => res.json({ task: taskView(await setTaskStatus(req, 'published')) })));
+router.post('/tasks/:id/unpublish', asyncRoute(async (req, res) => res.json({ task: taskView(await setTaskStatus(req, 'unpublished')) })));
+
+router.get('/tasks', asyncRoute(async (req, res) => {
+  const { rows } = await pool.query('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 200');
+  res.json({ tasks: rows.map(taskView) });
+}));
+
+// ------------------------------------------------------- submission review
+router.get('/submissions', asyncRoute(async (req, res) => {
+  const status = String(req.query.status || 'submitted');
+  const { rows } = await pool.query(
+    `SELECT s.*, t.title AS task_title FROM task_submissions s JOIN tasks t ON t.id=s.task_id
+     WHERE s.status=$1 ORDER BY s.submitted_at ASC NULLS LAST LIMIT 200`, [status]
+  );
+  res.json({ submissions: rows });
+}));
+
+router.post('/submissions/:id/approve', asyncRoute(async (req, res) => {
+  let result;
+  await withTx(async (client) => {
+    const sub = (await client.query('SELECT * FROM task_submissions WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!sub) throw fail(404, 'Submission not found');
+    if (sub.status !== 'submitted') throw fail(409, `Submission is already ${sub.status}`);
+    const task = (await client.query('SELECT * FROM tasks WHERE id=$1', [sub.task_id])).rows[0];
+    // Credit the reward atomically with the approval — approval is the only
+    // path that pays a task reward, and the status guard makes it one-time.
+    await credit(client, sub.user_id, 'task_reward', Number(task.reward_paisa), 'task_submission', sub.id, `Task reward: ${task.title}`);
+    const upd = await client.query(
+      `UPDATE task_submissions SET status='approved', reviewed_by=$2, reviewed_at=now(), review_note=$3, updated_at=now()
+       WHERE id=$1 RETURNING *`, [sub.id, req.user.id, (req.body || {}).review_note || null]
+    );
+    await createNotification(client, { userId: sub.user_id, type: 'task_approved', title: 'Task approved', body: `Your task "${task.title}" was approved. ৳${Number(task.reward_paisa) / 100} added to your wallet.` });
+    await audit(client, req.user.id, 'admin.submission_approve', 'task_submission', sub.id, req.ip, { reward: Number(task.reward_paisa) });
+    result = upd.rows[0];
+  });
+  res.json({ submission: result });
+}));
+
+router.post('/submissions/:id/reject', asyncRoute(async (req, res) => {
+  const { rows } = await pool.query(
+    `UPDATE task_submissions SET status='rejected', reviewed_by=$2, reviewed_at=now(), review_note=$3, updated_at=now()
+     WHERE id=$1 AND status='submitted' RETURNING *`,
+    [req.params.id, req.user.id, (req.body || {}).review_note || null]
+  );
+  if (!rows.length) throw fail(409, 'Submission not found or not awaiting review');
+  await createNotification(pool, { userId: rows[0].user_id, type: 'task_rejected', title: 'Task rejected', body: (req.body || {}).review_note || 'Your submission was rejected. You may start the task again.' });
+  await audit(pool, req.user.id, 'admin.submission_reject', 'task_submission', req.params.id, req.ip, {});
+  res.json({ submission: rows[0] });
+}));
+
+// -------------------------------------------------------------- referrals
+router.get('/referrals/pending', asyncRoute(async (req, res) => {
+  const { rows } = await pool.query("SELECT * FROM referrals WHERE status='pending' ORDER BY created_at ASC LIMIT 200");
+  res.json({ referrals: rows });
+}));
+
+router.post('/referrals/:id/approve', asyncRoute(async (req, res) => {
+  await withTx(async (client) => {
+    const ref = (await client.query('SELECT * FROM referrals WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
+    if (!ref) throw fail(404, 'Referral not found');
+    if (ref.status !== 'pending') throw fail(409, `Referral is already ${ref.status}`);
+    const reward = Number(await getSetting(client, 'referral_bonus_paisa', 2000));
+    await client.query("UPDATE referrals SET status='approved', reward_paisa=$2, reviewed_by=$3, reviewed_at=now() WHERE id=$1", [ref.id, reward, req.user.id]);
+    await credit(client, ref.referrer_user_id, 'referral_bonus', reward, 'referral', ref.id, 'Referral bonus (approved after review)');
+    await audit(client, req.user.id, 'admin.referral_approve', 'referral', ref.id, req.ip, {});
+  });
+  res.json({ ok: true });
+}));
+
+router.post('/referrals/:id/reject', asyncRoute(async (req, res) => {
+  const { rows } = await pool.query(
+    "UPDATE referrals SET status='rejected', reviewed_by=$2, reviewed_at=now() WHERE id=$1 AND status='pending' RETURNING *",
+    [req.params.id, req.user.id]
+  );
+  if (!rows.length) throw fail(409, 'Referral not found or not pending');
+  res.json({ ok: true });
+}));
+
+// ------------------------------------------------------------- withdrawals
+router.get('/withdrawals', asyncRoute(async (req, res) => {
+  const status = String(req.query.status || 'pending');
+  const { rows } = await pool.query('SELECT * FROM withdrawals WHERE status=$1 ORDER BY created_at ASC LIMIT 200', [status]);
+  res.json({ withdrawals: rows.map(withdrawalView) });
+}));
+
+async function transitionWithdrawal(req, fromStatuses, toStatus, extra) {
+  let out;
+  await withTx(async (client) => {
+    // Conditional UPDATE claims the row: a second pay/approve call matches
+    // no row and fails with 409, so a withdrawal can never be paid twice.
+    const { rows } = await client.query(
+      `UPDATE withdrawals SET status=$3, reviewed_by=COALESCE(reviewed_by,$4), admin_note=COALESCE($5,admin_note),
+         paid_by=$6, paid_at=$7, updated_at=now()
+       WHERE id=$1 AND status = ANY($2) RETURNING *`,
+      [req.params.id, fromStatuses, toStatus, req.user.id, (req.body || {}).admin_note || null,
+       extra && extra.pay ? req.user.id : null, extra && extra.pay ? new Date() : null]
+    );
+    if (!rows.length) throw fail(409, 'Withdrawal not found or not in a state that allows this action');
+    out = rows[0];
+    if (extra && extra.refund) {
+      const w = await client.query('UPDATE wallets SET pending_paisa=pending_paisa-$2, available_paisa=available_paisa+$2, updated_at=now() WHERE user_id=$1 RETURNING available_paisa', [out.user_id, out.amount_paisa]);
+      await client.query(
+        `INSERT INTO transactions(user_id, type, amount_paisa, balance_after_paisa, ref, related_type, related_id, note)
+         VALUES ($1,'withdraw_refund',$2,$3,$4,'withdrawal',$5,'Withdrawal rejected — amount returned')`,
+        [out.user_id, Number(out.amount_paisa), w.rows[0].available_paisa, txRef('RF'), out.id]
+      );
+      await createNotification(client, { userId: out.user_id, type: 'withdrawal_rejected', title: 'Withdrawal rejected', body: 'Your withdrawal was rejected and the amount was returned to your wallet.' });
+    }
+    if (extra && extra.pay) {
+      const w = await client.query('UPDATE wallets SET pending_paisa=pending_paisa-$2, total_withdrawn_paisa=total_withdrawn_paisa+$2, updated_at=now() WHERE user_id=$1 AND pending_paisa>=$2 RETURNING available_paisa', [out.user_id, out.amount_paisa]);
+      if (!w.rows.length) throw fail(409, 'Wallet pending balance is inconsistent — payment halted');
+      await client.query(
+        `INSERT INTO transactions(user_id, type, amount_paisa, balance_after_paisa, ref, related_type, related_id, note)
+         VALUES ($1,'withdraw_paid',$2,$3,$4,'withdrawal',$5,'Withdrawal paid')`,
+        [out.user_id, -Number(out.amount_paisa), w.rows[0].available_paisa, txRef('PAY'), out.id]
+      );
+      await createNotification(client, { userId: out.user_id, type: 'withdrawal_paid', title: 'Withdrawal paid', body: `Your withdrawal of ৳${Number(out.amount_paisa) / 100} has been paid.` });
+    }
+    await audit(client, req.user.id, `admin.withdraw_${toStatus}`, 'withdrawal', out.id, req.ip, {});
+  });
+  return out;
+}
+router.post('/withdrawals/:id/process', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['pending'], 'processing')) })));
+router.post('/withdrawals/:id/approve', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['pending', 'processing'], 'approved')) })));
+router.post('/withdrawals/:id/reject', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['pending', 'processing', 'approved'], 'rejected', { refund: true })) })));
+router.post('/withdrawals/:id/pay', asyncRoute(async (req, res) => res.json({ withdrawal: withdrawalView(await transitionWithdrawal(req, ['approved', 'processing'], 'paid', { pay: true })) })));
+
+// ---------------------------------------------------------------- reports
+router.get('/reports', asyncRoute(async (req, res) => {
+  const one = async (sql) => (await pool.query(sql)).rows[0].v;
+  res.json({
+    total_users: await one('SELECT COUNT(*)::int AS v FROM users'),
+    active_users: await one("SELECT COUNT(*)::int AS v FROM users WHERE status='active'"),
+    new_registrations_today: await one("SELECT COUNT(*)::int AS v FROM users WHERE created_at >= CURRENT_DATE"),
+    total_welcome_bonus: toTaka(await one("SELECT COALESCE(SUM(amount_paisa),0) AS v FROM transactions WHERE type='welcome_bonus'")),
+    total_referral_bonus: toTaka(await one("SELECT COALESCE(SUM(amount_paisa),0) AS v FROM transactions WHERE type='referral_bonus'")),
+    total_task_rewards: toTaka(await one("SELECT COALESCE(SUM(amount_paisa),0) AS v FROM transactions WHERE type='task_reward'")),
+    pending_submissions: await one("SELECT COUNT(*)::int AS v FROM task_submissions WHERE status='submitted'"),
+    approved_submissions: await one("SELECT COUNT(*)::int AS v FROM task_submissions WHERE status='approved'"),
+    rejected_submissions: await one("SELECT COUNT(*)::int AS v FROM task_submissions WHERE status='rejected'"),
+    pending_withdrawals: await one("SELECT COUNT(*)::int AS v FROM withdrawals WHERE status IN ('pending','processing','approved')"),
+    total_withdrawn: toTaka(await one("SELECT COALESCE(SUM(amount_paisa),0) AS v FROM withdrawals WHERE status='paid'")),
+  });
+}));
+
+// ---------------------------------------------------------------- settings
+const MONEY_SETTINGS = ['welcome_bonus_paisa', 'referral_bonus_paisa', 'default_task_reward_paisa', 'min_withdraw_paisa'];
+router.get('/settings', asyncRoute(async (req, res) => {
+  const { rows } = await pool.query('SELECT key, value FROM app_settings');
+  const out = {};
+  for (const r of rows) {
+    if (r.key === 'telegram_bot_token') { out.telegram_bot_token_set = Boolean(r.value); continue; } // never expose the token
+    out[r.key] = r.value;
+  }
+  res.json({ settings: out });
+}));
+
+router.put('/settings', asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  await withTx(async (client) => {
+    // Money settings are accepted in taka from the admin UI and stored as paisa.
+    const takaKeys = { welcome_bonus: 'welcome_bonus_paisa', referral_bonus: 'referral_bonus_paisa', default_task_reward: 'default_task_reward_paisa', min_withdraw: 'min_withdraw_paisa' };
+    for (const [input, key] of Object.entries(takaKeys)) {
+      if (b[input] !== undefined) await setSetting(client, key, toPaisa(b[input]), req.user.id);
+    }
+    for (const key of MONEY_SETTINGS) if (b[key] !== undefined) await setSetting(client, key, Number(b[key]), req.user.id);
+    // Withdraw referral requirement: a plain count, stored as-is (not money).
+    if (b.min_referrals_for_withdraw !== undefined) {
+      const n = Number(b.min_referrals_for_withdraw);
+      if (!Number.isInteger(n) || n < 0) throw fail(400, 'min_referrals_for_withdraw must be an integer >= 0');
+      await setSetting(client, 'min_referrals_for_withdraw', n, req.user.id);
+    }
+    // Daily bonus is also accepted in taka and stored as paisa.
+    if (b.daily_bonus !== undefined) await setSetting(client, 'daily_bonus_paisa', toPaisa(b.daily_bonus), req.user.id);
+    if (b.daily_bonus_paisa !== undefined) await setSetting(client, 'daily_bonus_paisa', Number(b.daily_bonus_paisa), req.user.id);
+    // Free-text / content settings the admin can change without an app update:
+    // home banner, in-app notice, support contacts and the Coming Soon label.
+    // Stored as plain strings; the public /api/settings endpoint serves them
+    // to the app. Empty string = hidden / unused.
+    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text'];
+    for (const key of TEXT_SETTINGS) {
+      if (b[key] !== undefined) await setSetting(client, key, String(b[key]), req.user.id);
+    }
+    // Telegram settings are written server-side only; the token is stored in
+    // app_settings on the server and never sent back out (see GET above).
+    if (b.telegram_bot_token !== undefined) await setSetting(client, 'telegram_bot_token', String(b.telegram_bot_token), req.user.id);
+    if (b.telegram_chat_id !== undefined) await setSetting(client, 'telegram_chat_id', String(b.telegram_chat_id), req.user.id);
+    await audit(client, req.user.id, 'admin.settings_update', 'app_settings', null, req.ip, { keys: Object.keys(b) });
+  });
+  res.json({ ok: true });
+}));
+
+// Optional Admin Panel PIN (second lock inside the app; still no substitute
+// for the server-side role check above).
+router.post('/pin/set', asyncRoute(async (req, res) => {
+  const pin = String((req.body || {}).pin || '');
+  if (!/^\d{4,8}$/.test(pin)) throw fail(400, 'PIN must be 4-8 digits');
+  await pool.query('UPDATE admin_users SET pin_hash=$2 WHERE user_id=$1', [req.user.id, await bcrypt.hash(pin, 12)]);
+  res.json({ ok: true });
+}));
+router.post('/pin/verify', asyncRoute(async (req, res) => {
+  const row = (await pool.query('SELECT pin_hash FROM admin_users WHERE user_id=$1', [req.user.id])).rows[0];
+  if (!row || !row.pin_hash) return res.json({ pin_set: false, ok: false });
+  const ok = await bcrypt.compare(String((req.body || {}).pin || ''), row.pin_hash);
+  if (!ok) throw fail(401, 'Incorrect PIN');
+  res.json({ pin_set: true, ok: true });
+}));
+
+// -------------------------------------------------------------- broadcast
+router.post('/notifications/broadcast', asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  if (!b.title) throw fail(400, 'title is required');
+  await createNotification(pool, { userId: null, type: b.type || 'announcement', title: String(b.title), body: b.body || '' });
+  await audit(pool, req.user.id, 'admin.broadcast', 'notification', null, req.ip, { title: b.title });
+  res.json({ ok: true });
+}));
+
+router.get('/audit-logs', asyncRoute(async (req, res) => {
+  const { limit, offset } = pageParams(req);
+  const { rows } = await pool.query('SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT $1 OFFSET $2', [limit, offset]);
+  res.json({ audit_logs: rows });
+}));
+
+module.exports = router;

@@ -1,0 +1,61 @@
+# CART3R backend — Render Blueprint (one-click deploy).
+# How to use (no computer / Flutter needed, only a browser):
+#   1. Put this whole CART3R project on GitHub (upload the ZIP contents).
+#   2. On render.com create a "Blueprint" from that repo and confirm.
+#   3. Fill in the env vars Render asks for (ADMIN_EMAIL is already yours;
+#      ADMIN_PASSWORD = the admin login password YOU choose;
+#      ADMIN_WHATSAPP_NUMBER = your WhatsApp number, needed the first time).
+# Render then creates the database + web service, runs
+# `node scripts/setup-db.js` before the first start (tables, default
+# settings, first task C4685, admin account), and starts the server.
+# The service URL (https://cart3r-backend-xxxx.onrender.com) is the
+# API address the APK needs. Copy it into the APK build (see
+# .github/workflows/build-apk.yml).
+#
+# Honest limits of the free tier: the free web service sleeps after
+# inactivity (first request can take ~1 minute to wake up) and the free
+# PostgreSQL database expires after 90 days. For a real launch, move to
+# a paid Render plan or a VPS — the code needs no change, only the
+# DATABASE_URL and env vars move with it.
+
+services:
+  - type: web
+    name: cart3r-backend
+    runtime: node
+    plan: free
+    rootDir: backend
+    buildCommand: npm install
+    preDeployCommand: node scripts/setup-db.js
+    startCommand: node src/index.js
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_URL
+        fromDatabase:
+          name: cart3r-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: apurboislamsiyam640@gmail.com
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: ADMIN_WHATSAPP_NUMBER
+        sync: false
+      - key: ADMIN_FULL_NAME
+        value: CART3R Admin
+      - key: APP_PUBLIC_URL
+        value: https://cart3r.app
+      # Telegram alerts (optional for now — you can also set these later
+      # from the Admin Panel inside the app; never put the token in the app):
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+
+databases:
+  - name: cart3r-db
+    plan: free
+    databaseName: cart3r
+    user: cart3r

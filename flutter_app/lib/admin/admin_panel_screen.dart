@@ -1,0 +1,254 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../services/api_service.dart';
+import '../theme/app_theme.dart';
+import '../widgets/common_widgets.dart';
+import 'admin_settings_edit_screen.dart';
+import 'admin_task_create_screen.dart';
+import 'admin_telegram_settings_screen.dart';
+import 'admin_users_screen.dart';
+import 'admin_withdrawals_screen.dart';
+
+/// Admin dashboard hub. Reachable only after AdminGateScreen succeeds.
+/// Shows server stats and links to user / withdrawal / task management,
+/// announcement sending and Telegram settings.
+class AdminPanelScreen extends StatefulWidget {
+  const AdminPanelScreen({super.key});
+
+  @override
+  State<AdminPanelScreen> createState() => _AdminPanelScreenState();
+}
+
+class _AdminPanelScreenState extends State<AdminPanelScreen> {
+  Map<String, dynamic>? _stats;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final stats = await context.read<ApiService>().adminStats();
+      if (mounted) {
+        setState(() {
+          _stats = stats;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  num _num(String key) => (_stats?[key] as num?) ?? 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return GradientScaffold(
+      appBar: AppBar(title: const Text('Admin Panel')),
+      body: SafeArea(
+        child: RefreshIndicator(
+          onRefresh: _load,
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 24),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                GridView.count(
+                  crossAxisCount: 2,
+                  shrinkWrap: true,
+                  physics: const NeverScrollableScrollPhysics(),
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                  childAspectRatio: 1.5,
+                  children: [
+                    _StatTile('মোট ইউজার', '${_num('totalUsers')}',
+                        Icons.group),
+                    _StatTile('নতুন রেজিস্ট্রেশন', '${_num('newUsers')}',
+                        Icons.person_add),
+                    _StatTile('পেন্ডিং টাস্ক সাবমিশন',
+                        '${_num('pendingSubmissions')}', Icons.pending_actions),
+                    _StatTile('পেন্ডিং উইথড্র', '${_num('pendingWithdrawals')}',
+                        Icons.payments),
+                    _StatTile('মোট ওয়েলকাম বোনাস',
+                        formatTaka(_num('totalWelcomeBonus')), Icons.celebration),
+                    _StatTile('মোট রেফারেল', '${_num('totalReferrals')}',
+                        Icons.share),
+                  ],
+                ),
+              const SizedBox(height: 18),
+              _AdminTile(
+                icon: Icons.group_outlined,
+                title: 'ইউজার ম্যানেজমেন্ট',
+                subtitle: 'তালিকা, বিবরণ, Ban / Restore',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminUsersScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.payments_outlined,
+                title: 'উইথড্র রিকোয়েস্ট',
+                subtitle: 'Pending → অনুমোদন (Paid) / বাতিল',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminWithdrawalsScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.add_task,
+                title: 'নতুন টাস্ক তৈরি',
+                subtitle: 'Google Sheets / Forms লিংকসহ',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminTaskCreateScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.campaign_outlined,
+                title: 'ঘোষণা পাঠান',
+                subtitle: 'সব ইউজারের নোটিফিকেশনে যাবে',
+                onTap: () => _announcementDialog(context),
+              ),
+              _AdminTile(
+                icon: Icons.tune_outlined,
+                title: 'সব সেটিংস এডিট',
+                subtitle: 'বোনাস, উইথড্র, রেফার নিয়ম, ব্যানার ও নোটিশের লেখা',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminSettingsEditScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.send_outlined,
+                title: 'Telegram সেটিংস',
+                subtitle: 'Bot Token + Chat ID — সার্ভারে সেভ হয়',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminTelegramSettingsScreen())),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _announcementDialog(BuildContext context) {
+    final title = TextEditingController();
+    final body = TextEditingController();
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        title: const Text('ঘোষণা পাঠান'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+                controller: title,
+                decoration: const InputDecoration(labelText: 'শিরোনাম')),
+            const SizedBox(height: 12),
+            TextField(
+                controller: body,
+                maxLines: 3,
+                decoration: const InputDecoration(labelText: 'বার্তা')),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('বাতিল')),
+          ElevatedButton(
+            onPressed: () async {
+              try {
+                await context.read<ApiService>().adminSendAnnouncement(
+                      title: title.text.trim(),
+                      body: body.text.trim(),
+                    );
+                if (ctx.mounted) {
+                  Navigator.of(ctx).pop();
+                  showMessage(context, 'ঘোষণা পাঠানো হয়েছে।');
+                }
+              } on ApiException catch (e) {
+                if (ctx.mounted) showMessage(context, e.message, error: true);
+              }
+            },
+            child: const Text('পাঠান'),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _StatTile extends StatelessWidget {
+  final String label;
+  final String value;
+  final IconData icon;
+  const _StatTile(this.label, this.value, this.icon);
+
+  @override
+  Widget build(BuildContext context) {
+    return GlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, color: AppColors.electricBlue),
+          const SizedBox(height: 8),
+          Text(value,
+              style:
+                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+              overflow: TextOverflow.ellipsis),
+          Text(label,
+              style: const TextStyle(
+                  color: AppColors.textMuted, fontSize: 12.5),
+              overflow: TextOverflow.ellipsis),
+        ],
+      ),
+    );
+  }
+}
+
+class _AdminTile extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+  const _AdminTile({
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        onTap: onTap,
+        child: Row(
+          children: [
+            Icon(icon, color: AppColors.purpleBright),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title,
+                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(subtitle,
+                      style: const TextStyle(
+                          color: AppColors.textMuted, fontSize: 12.5)),
+                ],
+              ),
+            ),
+            const Icon(Icons.chevron_right, color: AppColors.textMuted),
+          ],
+        ),
+      ),
+    );
+  }
+}

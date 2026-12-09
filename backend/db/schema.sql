@@ -1,0 +1,203 @@
+-- CART3R schema — PostgreSQL 13+
+-- Money is stored as integer paisa (1 BDT = 100 paisa) to avoid float errors.
+-- All balance changes happen server-side inside DB transactions.
+
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+
+-- ---------------------------------------------------------------- users
+CREATE TABLE IF NOT EXISTS users (
+  id                    UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  full_name             TEXT NOT NULL,
+  gmail                 TEXT NOT NULL UNIQUE,           -- stored lower-cased by the API
+  whatsapp_number       TEXT NOT NULL UNIQUE,
+  password_hash         TEXT NOT NULL,
+  role                  TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('user','admin')),
+  status                TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','banned')),
+  is_verified           BOOLEAN NOT NULL DEFAULT FALSE, -- no OTP in v1, so never auto-verified
+  referral_code         TEXT NOT NULL UNIQUE,
+  referred_by_user_id   UUID REFERENCES users(id) ON DELETE SET NULL,
+  app_instance_id       TEXT,                           -- advisory fraud signal only, NOT proof
+  failed_login_count    INTEGER NOT NULL DEFAULT 0,
+  locked_until          TIMESTAMPTZ,
+  last_login_at         TIMESTAMPTZ,
+  password_reset_token_hash TEXT,
+  password_reset_expires TIMESTAMPTZ,
+  created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (referred_by_user_id IS NULL OR referred_by_user_id <> id)  -- no self-referral at DB level
+);
+
+CREATE TABLE IF NOT EXISTS user_profiles (
+  user_id       UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  avatar_url    TEXT,
+  address       TEXT,
+  language      TEXT NOT NULL DEFAULT 'bn' CHECK (language IN ('bn','en')),
+  level         INTEGER NOT NULL DEFAULT 1,
+  last_daily_reward_date DATE,
+  created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ---------------------------------------------------------------- wallets
+CREATE TABLE IF NOT EXISTS wallets (
+  user_id             UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  available_paisa     BIGINT NOT NULL DEFAULT 0 CHECK (available_paisa >= 0),
+  pending_paisa       BIGINT NOT NULL DEFAULT 0 CHECK (pending_paisa >= 0),
+  welcome_bonus_paisa BIGINT NOT NULL DEFAULT 0,
+  task_earnings_paisa BIGINT NOT NULL DEFAULT 0,
+  referral_earnings_paisa BIGINT NOT NULL DEFAULT 0,
+  total_withdrawn_paisa   BIGINT NOT NULL DEFAULT 0,
+  created_at          TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- ------------------------------------------------------------ transactions
+CREATE TABLE IF NOT EXISTS transactions (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  type            TEXT NOT NULL CHECK (type IN (
+                    'welcome_bonus','referral_bonus','task_reward','daily_reward',
+                    'withdraw_hold','withdraw_refund','withdraw_paid','admin_adjustment')),
+  amount_paisa    BIGINT NOT NULL,             -- signed: credit +, debit -
+  balance_after_paisa BIGINT NOT NULL,
+  ref             TEXT NOT NULL UNIQUE,        -- unique transaction reference, e.g. TX-<uuid>
+  related_type    TEXT,
+  related_id      UUID,
+  note            TEXT,
+  metadata        JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_transactions_user_created ON transactions(user_id, created_at DESC);
+
+-- ------------------------------------------------------------------ tasks
+CREATE TABLE IF NOT EXISTS tasks (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title           TEXT NOT NULL,
+  description     TEXT NOT NULL DEFAULT '',
+  category        TEXT NOT NULL DEFAULT 'data_entry' CHECK (category IN (
+                    'data_entry','survey','video','app_install','image_tagging','other')),
+  google_sheets_url TEXT,
+  google_forms_url  TEXT,
+  instructions    TEXT NOT NULL DEFAULT '',
+  submission_instructions TEXT NOT NULL DEFAULT '',
+  reward_paisa    BIGINT NOT NULL DEFAULT 1000 CHECK (reward_paisa >= 0),
+  estimated_minutes INTEGER,
+  deadline        TIMESTAMPTZ,
+  status          TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','published','unpublished')),
+  created_by      UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS task_submissions (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  task_id         UUID NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+  user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status          TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','submitted','approved','rejected')),
+  submission_note TEXT,
+  proof_url       TEXT,
+  started_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  submitted_at    TIMESTAMPTZ,
+  reviewed_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at     TIMESTAMPTZ,
+  review_note     TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (task_id, user_id)  -- one working submission per user per task; a rejection re-opens the same row
+);
+CREATE INDEX IF NOT EXISTS idx_submissions_status ON task_submissions(status, created_at DESC);
+
+-- -------------------------------------------------------------- referrals
+CREATE TABLE IF NOT EXISTS referrals (
+  id                UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  referrer_user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  referred_user_id  UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  referral_code     TEXT NOT NULL,
+  status            TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
+  reward_paisa      BIGINT NOT NULL DEFAULT 0,
+  device_match_flag BOOLEAN NOT NULL DEFAULT FALSE, -- same app_instance_id seen: advisory, needs admin review
+  reviewed_by       UUID REFERENCES users(id) ON DELETE SET NULL,
+  reviewed_at       TIMESTAMPTZ,
+  created_at        TIMESTAMPTZ NOT NULL DEFAULT now(),
+  CHECK (referrer_user_id <> referred_user_id)
+);
+
+-- ------------------------------------------------------------ withdrawals
+CREATE TABLE IF NOT EXISTS withdrawals (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id         UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  method          TEXT NOT NULL CHECK (method IN ('bkash','nagad','rocket')),
+  account_number  TEXT NOT NULL,
+  amount_paisa    BIGINT NOT NULL CHECK (amount_paisa > 0),
+  status          TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','approved','rejected','paid')),
+  transaction_ref TEXT NOT NULL UNIQUE,
+  reviewed_by     UUID REFERENCES users(id) ON DELETE SET NULL,
+  paid_by         UUID REFERENCES users(id) ON DELETE SET NULL,
+  paid_at         TIMESTAMPTZ,
+  admin_note      TEXT,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  -- a withdrawal can only be 'paid' with a paid_at stamp, and the pay
+  -- endpoint additionally claims the row with a conditional UPDATE so it
+  -- can never be paid twice.
+  CHECK ((status = 'paid') = (paid_at IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS idx_withdrawals_status ON withdrawals(status, created_at DESC);
+
+-- ------------------------------------------------------------ notifications
+CREATE TABLE IF NOT EXISTS notifications (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID REFERENCES users(id) ON DELETE CASCADE, -- NULL = broadcast to everyone
+  type        TEXT NOT NULL DEFAULT 'announcement',
+  title       TEXT NOT NULL,
+  body        TEXT NOT NULL DEFAULT '',
+  data        JSONB NOT NULL DEFAULT '{}'::jsonb,
+  read_at     TIMESTAMPTZ,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
+
+-- ------------------------------------------------------------------ admin
+CREATE TABLE IF NOT EXISTS admin_users (
+  user_id     UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  permissions JSONB NOT NULL DEFAULT '{"all":true}'::jsonb,
+  pin_hash    TEXT,  -- optional second lock for the in-app Admin Panel, bcrypt-hashed, set by the admin
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  actor_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  action      TEXT NOT NULL,
+  entity_type TEXT,
+  entity_id   TEXT,
+  ip          TEXT,
+  metadata    JSONB NOT NULL DEFAULT '{}'::jsonb,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+
+-- --------------------------------------------------------------- settings
+CREATE TABLE IF NOT EXISTS app_settings (
+  key         TEXT PRIMARY KEY,
+  value       JSONB NOT NULL,
+  updated_by  UUID REFERENCES users(id) ON DELETE SET NULL,
+  updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+INSERT INTO app_settings (key, value) VALUES
+  ('welcome_bonus_paisa', '5000'::jsonb),          -- ৳50
+  ('referral_bonus_paisa', '2000'::jsonb),         -- ৳20
+  ('default_task_reward_paisa', '1000'::jsonb),    -- ৳10
+  ('min_withdraw_paisa', '20000'::jsonb),          -- ৳200 (admin-changeable)
+  ('min_referrals_for_withdraw', '3'::jsonb),      -- withdraw requires 3 approved referrals
+  ('daily_bonus_paisa', '0'::jsonb),               -- ৳0 = daily bonus off until admin sets an amount
+  ('active_task_category', '"data_entry"'::jsonb), -- only Data Entry is live in v1
+  ('home_banner_text', '""'::jsonb),               -- admin-editable home banner text ("" = hidden)
+  ('app_notice_text', '""'::jsonb),                -- admin-editable notice text ("" = hidden)
+  ('support_whatsapp', '""'::jsonb),               -- admin-editable support WhatsApp number
+  ('support_telegram', '""'::jsonb),               -- admin-editable support Telegram handle/link
+  ('coming_soon_text', '"শীঘ্রই আসছে"'::jsonb),     -- admin-editable Coming Soon label
+  ('telegram_bot_token', '""'::jsonb),             -- server-side only, set via Admin Panel / env
+  ('telegram_chat_id', '""'::jsonb)                 -- server-side only
+ON CONFLICT (key) DO NOTHING;

@@ -1,0 +1,129 @@
+class AppNotification {
+  final String id;
+  final String type; // welcome_bonus | new_task | task_approved | task_rejected | referral_bonus | withdrawal_approved | withdrawal_rejected | announcement
+  final String title;
+  final String body;
+  final bool isRead;
+  final DateTime? createdAt;
+
+  const AppNotification({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.body,
+    this.isRead = false,
+    this.createdAt,
+  });
+
+  factory AppNotification.fromJson(Map<String, dynamic> json) =>
+      AppNotification(
+        id: json['id']?.toString() ?? '',
+        type: json['type']?.toString() ?? 'announcement',
+        title: json['title']?.toString() ?? '',
+        body: json['body']?.toString() ?? json['message']?.toString() ?? '',
+        isRead: json['isRead'] == true || json['read'] == true,
+        createdAt: json['createdAt'] != null
+            ? DateTime.tryParse(json['createdAt'].toString())
+            : null,
+      );
+}
+
+class ReferralInfo {
+  final String code;
+  final String link;
+  final int totalReferrals;
+  final double totalBonus;
+
+  const ReferralInfo({
+    required this.code,
+    required this.link,
+    this.totalReferrals = 0,
+    this.totalBonus = 0,
+  });
+
+  factory ReferralInfo.fromJson(Map<String, dynamic> json) => ReferralInfo(
+        code: json['code']?.toString() ??
+            json['referralCode']?.toString() ??
+            '',
+        link: json['link']?.toString() ??
+            json['referralLink']?.toString() ??
+            '',
+        totalReferrals: (json['totalReferrals'] as num?)?.toInt() ?? 0,
+        totalBonus: (json['totalBonus'] as num?)?.toDouble() ??
+            (json['totalReferralEarnings'] as num?)?.toDouble() ??
+            0,
+      );
+}
+
+class AppSettings {
+  final double minWithdraw;
+  final double welcomeBonus;
+  final double referralBonus;
+
+  /// How many approved referrals a user needs before withdrawing.
+  final int minReferralsForWithdraw;
+
+  /// Daily login bonus amount (0 = off). The server decides eligibility.
+  final double dailyBonus;
+
+  /// Admin-editable content, served by GET /settings. Empty = hidden.
+  final String homeBannerText;
+  final String appNoticeText;
+  final String supportWhatsapp;
+  final String supportTelegram;
+  final String comingSoonText;
+
+  /// Which task category is live (only 'data_entry' in v1).
+  final String activeTaskCategory;
+
+  const AppSettings({
+    this.minWithdraw = 200,
+    this.welcomeBonus = 50,
+    this.referralBonus = 20,
+    this.minReferralsForWithdraw = 3,
+    this.dailyBonus = 0,
+    this.homeBannerText = '',
+    this.appNoticeText = '',
+    this.supportWhatsapp = '',
+    this.supportTelegram = '',
+    this.comingSoonText = 'শীঘ্রই আসছে',
+    this.activeTaskCategory = 'data_entry',
+  });
+
+  factory AppSettings.fromJson(Map<String, dynamic> json) {
+    // Accept both the flat payload and a { settings: {...} } envelope.
+    final Map<String, dynamic> j = (json['settings'] is Map)
+        ? (json['settings'] as Map).cast<String, dynamic>()
+        : json;
+    // Camel-case keys arrive in taka from GET /settings; the *_paisa
+    // snake-case keys (admin/raw settings shape) arrive in paisa.
+    double money(String camel, String snakePaisa, double fallback) =>
+        (j[camel] as num?)?.toDouble() ??
+        ((j[snakePaisa] as num?)?.toDouble() != null
+            ? (j[snakePaisa] as num).toDouble() / 100
+            : fallback);
+    String text(String camel, String snake, String fallback) =>
+        j[camel]?.toString() ?? j[snake]?.toString() ?? fallback;
+    return AppSettings(
+      minWithdraw: money('minWithdraw', 'min_withdraw_paisa', 200),
+      welcomeBonus: money('welcomeBonus', 'welcome_bonus_paisa', 50),
+      referralBonus: money('referralBonus', 'referral_bonus_paisa', 20),
+      minReferralsForWithdraw:
+          (j['minReferralsForWithdraw'] as num?)?.toInt() ??
+              (j['min_referrals_for_withdraw'] as num?)?.toInt() ??
+              3,
+      dailyBonus: (j['dailyBonus'] as num?)?.toDouble() ??
+          ((j['daily_bonus_paisa'] as num?)?.toDouble() != null
+              ? (j['daily_bonus_paisa'] as num).toDouble() / 100
+              : 0),
+      homeBannerText: text('homeBannerText', 'home_banner_text', ''),
+      appNoticeText: text('appNoticeText', 'app_notice_text', ''),
+      supportWhatsapp: text('supportWhatsapp', 'support_whatsapp', ''),
+      supportTelegram: text('supportTelegram', 'support_telegram', ''),
+      comingSoonText:
+          text('comingSoonText', 'coming_soon_text', 'শীঘ্রই আসছে'),
+      activeTaskCategory:
+          text('activeTaskCategory', 'active_task_category', 'data_entry'),
+    );
+  }
+}

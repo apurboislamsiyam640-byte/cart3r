@@ -1,0 +1,65 @@
+'use strict';
+const crypto = require('crypto');
+
+/** Taka (number, from the API) -> integer paisa. Throws on bad input. */
+function toPaisa(taka) {
+  const n = Number(taka);
+  if (!Number.isFinite(n) || n < 0) throw Object.assign(new Error('Invalid amount'), { status: 400 });
+  return Math.round(n * 100);
+}
+/** Integer paisa -> taka number for API responses. */
+function toTaka(paisa) { return Number(paisa || 0) / 100; }
+
+function txRef(prefix = 'TX') { return `${prefix}-${crypto.randomUUID()}`; }
+function referralCodeFor() { return 'CART3R' + crypto.randomBytes(4).toString('hex').toUpperCase(); }
+function sha256(s) { return crypto.createHash('sha256').update(String(s)).digest('hex'); }
+
+function fail(status, message) { return Object.assign(new Error(message), { status }); }
+
+function requireFields(body, fields) {
+  for (const f of fields) {
+    if (body[f] === undefined || body[f] === null || String(body[f]).trim() === '') {
+      throw fail(400, `Missing required field: ${f}`);
+    }
+  }
+}
+function isEmail(s) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '')); }
+function pageParams(req) {
+  const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 20, 1), 100);
+  const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
+  return { limit, offset };
+}
+
+async function audit(client, actorUserId, action, entityType, entityId, ip, metadata = {}) {
+  await client.query(
+    'INSERT INTO audit_logs(actor_user_id, action, entity_type, entity_id, ip, metadata) VALUES ($1,$2,$3,$4,$5,$6)',
+    [actorUserId || null, action, entityType || null, entityId ? String(entityId) : null, ip || null, JSON.stringify(metadata)]
+  );
+}
+
+function walletView(w) {
+  if (!w) return null;
+  return {
+    available_balance: toTaka(w.available_paisa),
+    pending_balance: toTaka(w.pending_paisa),
+    total_balance: toTaka(Number(w.available_paisa) + Number(w.pending_paisa)),
+    welcome_bonus: toTaka(w.welcome_bonus_paisa),
+    task_earnings: toTaka(w.task_earnings_paisa),
+    referral_earnings: toTaka(w.referral_earnings_paisa),
+    total_withdrawn: toTaka(w.total_withdrawn_paisa),
+  };
+}
+function userView(u) {
+  if (!u) return null;
+  return {
+    id: u.id, full_name: u.full_name, gmail: u.gmail, whatsapp_number: u.whatsapp_number,
+    role: u.role, status: u.status, is_verified: u.is_verified,
+    referral_code: u.referral_code, referred_by_user_id: u.referred_by_user_id,
+    last_login_at: u.last_login_at, created_at: u.created_at,
+  };
+}
+function asyncRoute(fn) {
+  return (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
+}
+
+module.exports = { toPaisa, toTaka, txRef, referralCodeFor, sha256, fail, requireFields, isEmail, pageParams, audit, walletView, userView, asyncRoute };
