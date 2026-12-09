@@ -137,23 +137,83 @@ router.post('/login', async (req, res, next) => {
     }
     await pool.query('UPDATE users SET failed_login_count=0, locked_until=NULL, last_login_at=now(), updated_at=now() WHERE id=$1', [user.id]);
     await audit(pool, user.id, 'user.login', 'user', user.id, req.ip, {});
-    res.json({ token: signToken(user), user: userView(user) });
+    // Include avatar_data + user_no so the app shows the photo/User ID
+    // immediately, without waiting for a session-restore /me fetch.
+    res.json({ token: signToken(user), user: userView(await userWithProfile(user.id)) });
   } catch (err) { next(err); }
 });
 
 // ------------------------------------------------------- session / profile
+/** users row + the profile's avatar_data (base64 JPEG) merged in. */
+async function userWithProfile(userId) {
+  const { rows } = await pool.query(
+    `SELECT u.*, p.avatar_data FROM users u
+       LEFT JOIN user_profiles p ON p.user_id = u.id
+      WHERE u.id=$1`,
+    [userId]
+  );
+  return rows[0];
+}
+
 // The app parses this response directly as the user object (AppUser.fromJson),
 // so it is returned flat rather than wrapped in { user: ... }.
-router.get('/me', requireAuth, (req, res) => res.json(userView(req.user)));
+router.get('/me', requireAuth, async (req, res, next) => {
+  try {
+    res.json(userView(await userWithProfile(req.user.id)));
+  } catch (err) { next(err); }
+});
+
+// Max decoded size of an uploaded profile photo (the app downscales to
+// 512x512 JPEG ~80% quality, which lands far below this cap).
+const AVATAR_MAX_BYTES = 300 * 1024;
 
 router.put('/me', requireAuth, async (req, res, next) => {
   try {
     const b = req.body || {};
-    const fields = {};
-    if (b.full_name) fields.full_name = String(b.full_name).trim();
-    if (Object.keys(fields).length) {
-      await pool.query('UPDATE users SET full_name=$2, updated_at=now() WHERE id=$1', [req.user.id, fields.full_name]);
+
+    // Full name — accepts the app's `name`/`fullName` aliases.
+    const rawName = b.full_name !== undefined ? b.full_name
+      : (b.name !== undefined ? b.name : b.fullName);
+    if (rawName !== undefined) {
+      const name = String(rawName).trim();
+      if (name.length < 2 || name.length > 60) {
+        throw fail(400, 'Name must be between 2 and 60 characters');
+      }
+      await pool.query('UPDATE users SET full_name=$2, updated_at=now() WHERE id=$1',
+        [req.user.id, name]);
     }
+
+    // Profile photo — base64 JPEG in `avatarData` (or `avatar_data`), stored
+    // as text in user_profiles.avatar_data. The server runs on serverless,
+    // which has no durable filesystem, so the photo cannot be a file.
+    // An empty string / null clears the photo.
+    const rawAvatar = b.avatarData !== undefined ? b.avatarData : b.avatar_data;
+    if (rawAvatar !== undefined) {
+      let avatarValue = null;
+      if (rawAvatar !== null && String(rawAvatar).trim() !== '') {
+        let s = String(rawAvatar).trim();
+        const dataUri = s.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/s);
+        if (dataUri) s = dataUri[1];
+        s = s.replace(/\s+/g, '');
+        if (!/^[A-Za-z0-9+/]+={0,2}$/.test(s) || s.length % 4 !== 0) {
+          throw fail(400, 'Invalid profile photo data');
+        }
+        const buf = Buffer.from(s, 'base64');
+        if (buf.length === 0 || buf.length > AVATAR_MAX_BYTES) {
+          throw fail(400, 'Profile photo is too large (max 300 KB)');
+        }
+        if (!(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) {
+          throw fail(400, 'Profile photo must be a JPEG image');
+        }
+        avatarValue = s;
+      }
+      await pool.query(
+        `INSERT INTO user_profiles(user_id, avatar_data) VALUES ($1,$2)
+         ON CONFLICT (user_id) DO UPDATE SET avatar_data=$2, updated_at=now()`,
+        [req.user.id, avatarValue]
+      );
+    }
+
     if (b.avatar_url !== undefined || b.address !== undefined || b.language !== undefined) {
       await pool.query(
         `INSERT INTO user_profiles(user_id, avatar_url, address, language) VALUES ($1,$2,$3,COALESCE($4,'bn'))
@@ -164,8 +224,9 @@ router.put('/me', requireAuth, async (req, res, next) => {
         [req.user.id, b.avatar_url || null, b.address || null, b.language || null]
       );
     }
-    const { rows } = await pool.query('SELECT * FROM users WHERE id=$1', [req.user.id]);
-    res.json({ user: userView(rows[0]) });
+    await audit(pool, req.user.id, 'user.update_profile', 'user', req.user.id, req.ip, {});
+    // Flat userView, same shape as GET /me (the app parses it directly).
+    res.json(userView(await userWithProfile(req.user.id)));
   } catch (err) { next(err); }
 });
 

@@ -3,6 +3,7 @@ const express = require('express');
 const { getSetting } = require('../db');
 const { requireAuth } = require('../middleware/auth');
 const { toTaka, asyncRoute } = require('../utils');
+const { normalizeHomeLayout, DEFAULT_HOME_LAYOUT } = require('../home-layout');
 
 const router = express.Router();
 
@@ -18,7 +19,7 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
   const [minWithdrawPaisa, welcomePaisa, referralPaisa, minRefs, dailyPaisa,
     homeBanner, notice, supportWhatsapp, supportTelegram, comingSoon,
     activeCategory, latestVersionCode, latestVersionName, updateUrl,
-    updateMessage, forceUpdate] = await Promise.all([
+    updateMessage, forceUpdate, homeLayoutRaw] = await Promise.all([
     getSetting(null, 'min_withdraw_paisa', 20000),
     getSetting(null, 'welcome_bonus_paisa', 5000),
     getSetting(null, 'referral_bonus_paisa', 2000),
@@ -38,6 +39,9 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     getSetting(null, 'update_url', 'https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk'),
     getSetting(null, 'update_message', 'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।'),
     getSetting(null, 'force_update', false),
+    // Home screen layout (section order + visibility) set from the Admin
+    // Panel; normalized below so the app always gets a complete, valid list.
+    getSetting(null, 'home_layout', DEFAULT_HOME_LAYOUT),
   ]);
   res.json({
     minWithdraw: toTaka(minWithdrawPaisa),
@@ -56,6 +60,7 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     updateUrl: String(updateUrl || ''),
     updateMessage: String(updateMessage || ''),
     forceUpdate: forceUpdate === true || forceUpdate === 'true',
+    homeLayout: normalizeHomeLayout(homeLayoutRaw) || DEFAULT_HOME_LAYOUT,
   });
 }));
 

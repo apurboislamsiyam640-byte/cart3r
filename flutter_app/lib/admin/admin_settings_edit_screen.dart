@@ -34,6 +34,11 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
   // Rules.
   final _minReferrals = TextEditingController();
 
+  // Task limit (server-enforced rolling window). These numbers are
+  // admin-only: the app never displays them to users.
+  final _taskLimitCount = TextEditingController();
+  final _taskLimitWindowHours = TextEditingController();
+
   // Content / texts.
   final _homeBanner = TextEditingController();
   final _appNotice = TextEditingController();
@@ -67,6 +72,8 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _minWithdraw,
       _dailyBonus,
       _minReferrals,
+      _taskLimitCount,
+      _taskLimitWindowHours,
       _homeBanner,
       _appNotice,
       _supportWhatsapp,
@@ -101,6 +108,10 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _dailyBonus.text = _takaFromPaisa(s['daily_bonus_paisa'], 0);
       _minReferrals.text =
           ((s['min_referrals_for_withdraw'] as num?)?.toInt() ?? 3).toString();
+      _taskLimitCount.text =
+          ((s['task_limit_count'] as num?)?.toInt() ?? 30).toString();
+      _taskLimitWindowHours.text =
+          ((s['task_limit_window_hours'] as num?)?.toInt() ?? 2).toString();
       _homeBanner.text = s['home_banner_text']?.toString() ?? '';
       _appNotice.text = s['app_notice_text']?.toString() ?? '';
       _supportWhatsapp.text = s['support_whatsapp']?.toString() ?? '';
@@ -154,6 +165,9 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
         'min_withdraw': double.parse(_minWithdraw.text.trim()),
         'daily_bonus': double.parse(_dailyBonus.text.trim()),
         'min_referrals_for_withdraw': int.parse(_minReferrals.text.trim()),
+        'task_limit_count': int.parse(_taskLimitCount.text.trim()),
+        'task_limit_window_hours':
+            int.parse(_taskLimitWindowHours.text.trim()),
         'home_banner_text': _homeBanner.text.trim(),
         'app_notice_text': _appNotice.text.trim(),
         'support_whatsapp': _supportWhatsapp.text.trim(),
@@ -295,6 +309,39 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
                             prefixIcon:
                                 const Icon(Icons.group_add_outlined),
                             suffixText: lang.t('জন', 'people'),
+                          ),
+                          validator: _countValidator,
+                        ),
+                      ),
+                      _sectionTitle(lang.t('টাস্ক লিমিট', 'Task Limit')),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: TextFormField(
+                          controller: _taskLimitCount,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: lang.t(
+                                'সময়সীমায় সর্বোচ্চ টাস্ক সংখ্যা (০ = লিমিট বন্ধ)',
+                                'Max tasks per window (0 = limit off)'),
+                            prefixIcon: const Icon(Icons.speed_outlined),
+                            helperText: lang.t(
+                                'এই সংখ্যা ইউজারদের অ্যাপে কোথাও দেখানো হয় না',
+                                'This number is never shown anywhere in the users\' app'),
+                            helperMaxLines: 2,
+                          ),
+                          validator: _countValidator,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: TextFormField(
+                          controller: _taskLimitWindowHours,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: lang.t('লিমিটের সময়সীমা (ঘণ্টা)',
+                                'Limit window (hours)'),
+                            prefixIcon: const Icon(Icons.timer_outlined),
+                            suffixText: lang.t('ঘণ্টা', 'hours'),
                           ),
                           validator: _countValidator,
                         ),

@@ -22,6 +22,10 @@ app.use('/api/referrals', require('./routes/referrals'));
 app.use('/api/rewards', require('./routes/rewards'));
 app.use('/api/withdrawals', require('./routes/withdrawals'));
 app.use('/api/notifications', require('./routes/notifications'));
+app.use('/api/support', require('./routes/support'));
+// Admin support inbox — mounted before /api/admin so its specific prefix
+// wins; the router applies requireAdmin itself.
+app.use('/api/admin/support', require('./routes/support').adminRouter);
 app.use('/api/admin', require('./routes/admin'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));

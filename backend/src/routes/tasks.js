@@ -29,6 +29,39 @@ function taskView(t) {
   return view;
 }
 
+// ---------------------------------------------------------------------------
+// Rolling-window task limit (admin-editable: task_limit_count submissions
+// per task_limit_window_hours; a count of 0 turns the limit off). Counts
+// the user's submissions that are 'submitted' or 'approved' with
+// submitted_at inside the window. Returns null when the user may proceed,
+// otherwise the exact 429 body to send. The limit numbers are deliberately
+// NOT part of the message or of any app-facing payload — the app shows
+// only this friendly text (no counters anywhere in the UI).
+// ---------------------------------------------------------------------------
+const TASK_LIMIT_MESSAGE = 'আপনার এই সময়ের টাস্ক লিমিট শেষ হয়েছে। কিছুক্ষণ অপেক্ষা করে আবার চেষ্টা করুন।';
+
+async function taskLimitBlock(userId, db) {
+  const conn = db || pool;
+  const limit = Number(await getSetting(conn, 'task_limit_count', 30)) || 0;
+  if (limit <= 0) return null;
+  const hours = Number(await getSetting(conn, 'task_limit_window_hours', 2)) || 2;
+  const { rows } = await conn.query(
+    `SELECT COUNT(*)::int AS used, MIN(submitted_at) AS oldest
+     FROM task_submissions
+     WHERE user_id=$1 AND status IN ('submitted','approved')
+       AND submitted_at > now() - ($2::int * INTERVAL '1 hour')`,
+    [userId, hours]
+  );
+  if (rows[0].used < limit) return null;
+  // Minutes until the oldest in-window submission leaves the window.
+  let retryAfterMinutes = hours * 60;
+  if (rows[0].oldest) {
+    const freeAt = new Date(rows[0].oldest).getTime() + hours * 3600 * 1000;
+    retryAfterMinutes = Math.max(1, Math.ceil((freeAt - Date.now()) / 60000));
+  }
+  return { message: TASK_LIMIT_MESSAGE, limitReached: true, retryAfterMinutes };
+}
+
 // List published tasks. Any category other than Data Entry is "coming soon".
 router.get('/', requireAuth, asyncRoute(async (req, res) => {
   const category = String(req.query.category || ACTIVE_CATEGORY);
@@ -68,6 +101,8 @@ router.post('/:id/start', requireAuth, asyncRoute(async (req, res) => {
   if (!task) throw fail(404, 'Task not found');
   if (task.category !== ACTIVE_CATEGORY) throw fail(400, 'This task category is coming soon');
   if (task.deadline && new Date(task.deadline) < new Date()) throw fail(400, 'Task deadline has passed');
+  const limitBlock = await taskLimitBlock(req.user.id);
+  if (limitBlock) return res.status(429).json(limitBlock);
   const { rows } = await pool.query(
     `INSERT INTO task_submissions(task_id, user_id, status) VALUES ($1,$2,'running')
      ON CONFLICT (task_id, user_id) DO UPDATE SET status =
@@ -85,11 +120,16 @@ router.post('/:id/submit', requireAuth, asyncRoute(async (req, res) => {
   if (b.note !== undefined && b.submission_note === undefined) b.submission_note = b.note;
   if (b.proofUrl !== undefined && b.proof_url === undefined) b.proof_url = b.proofUrl;
   let submission;
+  let limitBlock = null;
   await withTx(async (client) => {
     const { rows } = await client.query(
       "SELECT * FROM task_submissions WHERE task_id=$1 AND user_id=$2 FOR UPDATE", [req.params.id, req.user.id]
     );
     if (!rows.length || rows[0].status !== 'running') throw fail(400, 'Start the task before submitting it');
+    // Limit is checked inside the transaction (row already locked) so a
+    // burst of parallel submits cannot slip past the count.
+    limitBlock = await taskLimitBlock(req.user.id, client);
+    if (limitBlock) return; // nothing changes; the 429 is sent below
     const upd = await client.query(
       `UPDATE task_submissions SET status='submitted', submission_note=$2, proof_url=$3,
          submitted_at=now(), updated_at=now() WHERE id=$1 AND status='running' RETURNING *`,
@@ -97,6 +137,7 @@ router.post('/:id/submit', requireAuth, asyncRoute(async (req, res) => {
     );
     submission = upd.rows[0];
   });
+  if (limitBlock) return res.status(429).json(limitBlock);
   telegram.notifyAdmin(telegram.events.taskSubmission(submission)).catch(() => {});
   res.json({ submission });
 }));

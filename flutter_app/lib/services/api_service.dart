@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/app_notification.dart';
+import '../models/support_message.dart';
 import '../models/task_model.dart';
 import '../models/user_model.dart';
 import '../models/wallet_model.dart';
@@ -21,7 +22,8 @@ class ApiException implements Exception {
 ///
 /// Endpoint map (server is the source of truth for all money):
 ///   POST   /auth/register            POST   /auth/login
-///   GET    /auth/me                  POST   /auth/logout
+///   GET    /auth/me                  PUT    /auth/me (name + avatarData)
+///   POST   /auth/logout
 ///   POST   /auth/change-password
 ///   POST   /auth/forgot-password     POST   /auth/reset-password (e-mail code)
 ///   GET    /settings                 (public app settings: min withdraw etc.)
@@ -37,6 +39,8 @@ class ApiException implements Exception {
 ///   GET    /admin/withdrawals        POST   /admin/withdrawals/:id/approve|reject
 ///   POST   /admin/tasks              POST   /admin/notifications (announcement)
 ///   PUT    /admin/settings/telegram  (bot token + chat id -> stored on SERVER only)
+///   GET    /support/my               POST   /support/my (in-app support chat)
+///   GET    /admin/support            GET|POST /admin/support/:userId
 class ApiService {
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -86,9 +90,22 @@ class ApiService {
       }
     }
     if (res.statusCode < 200 || res.statusCode >= 300) {
-      final msg = (decoded is Map ? decoded['message'] : null)?.toString() ??
-          'কিছু একটা সমস্যা হয়েছে (${res.statusCode})। আবার চেষ্টা করুন।';
-      throw ApiException(msg, res.statusCode);
+      // Prefer a server-provided friendly message: some endpoints answer
+      // with { message: ... } directly (e.g. the 429 task-limit body),
+      // while the backend's error handler uses { error: ... }. Either is
+      // shown to the user as-is; only the bare 'Internal server error'
+      // placeholder is swapped for the friendly generic text.
+      String? serverMessage;
+      if (decoded is Map) {
+        serverMessage =
+            decoded['message']?.toString() ?? decoded['error']?.toString();
+        if (serverMessage == 'Internal server error') serverMessage = null;
+      }
+      throw ApiException(
+        serverMessage ??
+            'কিছু একটা সমস্যা হয়েছে (${res.statusCode})। আবার চেষ্টা করুন।',
+        res.statusCode,
+      );
     }
     // Accept both raw payloads and { data: ... } envelopes.
     if (decoded is Map && decoded.containsKey('data')) return decoded['data'];
@@ -146,6 +163,23 @@ class ApiService {
   Future<AppUser> me() async {
     final data = await _request('GET', '/auth/me') as Map<String, dynamic>;
     return AppUser.fromJson(data);
+  }
+
+  /// Updates the editable profile fields: full name and/or profile photo.
+  /// [avatarData] is a base64 JPEG string (the app downscales to 512x512
+  /// before sending; the server caps the decoded size at 300 KB and stores
+  /// it in the database — the User ID is server-assigned and NOT editable,
+  /// so it is never sent here). Returns the fresh user object.
+  Future<AppUser> updateProfile({String? name, String? avatarData}) async {
+    final data = await _request('PUT', '/auth/me', body: {
+      if (name != null) 'name': name,
+      if (avatarData != null) 'avatarData': avatarData,
+    }) as Map<String, dynamic>;
+    // The server returns the flat user object (same shape as GET /auth/me);
+    // tolerate a { user: ... } envelope just in case.
+    final inner = data['user'];
+    return AppUser.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
   }
 
   Future<void> logout() async {
@@ -245,6 +279,45 @@ class ApiService {
 
   Future<void> markNotificationRead(String id) =>
       _request('POST', '/notifications/$id/read');
+
+  // ------------------------------------------------------------ support
+  /// My support conversation with the admin, oldest first (chat order).
+  /// Fetching it also marks the admin's replies as read on the server.
+  Future<List<SupportMessage>> supportThread() async =>
+      (await _getList('/support/my'))
+          .map((e) =>
+              SupportMessage.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Sends one support message; returns the stored message (or null when
+  /// the server did not echo it back).
+  Future<SupportMessage?> sendSupportMessage(String message) async {
+    final data = await _postMap('/support/my', {'message': message});
+    final inner = data['message'];
+    return inner is Map
+        ? SupportMessage.fromJson(inner.cast<String, dynamic>())
+        : null;
+  }
+
+  /// Admin inbox: one conversation per user who has contacted support.
+  Future<List<SupportConversation>> adminSupportConversations() async =>
+      (await _getList('/admin/support'))
+          .map((e) =>
+              SupportConversation.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Admin: full thread with one user (opening it marks their messages
+  /// as read by admin on the server).
+  Future<List<SupportMessage>> adminSupportThread(String userId) async =>
+      (await _getList('/admin/support/$userId'))
+          .map((e) =>
+              SupportMessage.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Admin: reply in a user's support thread. The server also creates an
+  /// in-app notification for the user.
+  Future<void> adminSupportReply(String userId, String message) =>
+      _request('POST', '/admin/support/$userId', body: {'message': message});
 
   // ------------------------------------------------------------ rewards
   /// Claims today's daily bonus. The server decides eligibility and amount.

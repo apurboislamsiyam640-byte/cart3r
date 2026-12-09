@@ -29,19 +29,21 @@ class UpdateService {
   /// Checks for an update and shows the popup if one is available.
   /// Safe to call on every MainShell creation: it runs at most once per
   /// app launch and silently does nothing when offline / up to date.
-  static Future<void> maybeShowUpdateDialog(BuildContext context) async {
-    if (_checkedThisLaunch) return;
+  /// Returns true when the update popup was actually shown, so the caller
+  /// can give it priority over other launch popups (e.g. referral promo).
+  static Future<bool> maybeShowUpdateDialog(BuildContext context) async {
+    if (_checkedThisLaunch) return false;
     _checkedThisLaunch = true;
 
     final AppSettings settings;
     try {
       settings = await context.read<ApiService>().settings();
     } catch (_) {
-      return; // Offline / server error: never block the app over an update.
+      return false; // Offline / server error: never block the app over an update.
     }
-    if (!context.mounted) return;
-    if (settings.latestVersionCode <= AppConfig.appVersionCode) return;
-    if (settings.updateUrl.isEmpty) return;
+    if (!context.mounted) return false;
+    if (settings.latestVersionCode <= AppConfig.appVersionCode) return false;
+    if (settings.updateUrl.isEmpty) return false;
 
     final lang = context.read<LanguageController>();
     final message = settings.updateMessage.trim().isNotEmpty
@@ -121,6 +123,7 @@ class UpdateService {
         ),
       ),
     );
+    return true;
   }
 
   /// Downloads the APK behind a modal progress dialog; on success the

@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'admin_home_layout_screen.dart';
 import 'admin_settings_edit_screen.dart';
+import 'admin_support_screen.dart';
 import 'admin_task_create_screen.dart';
 import 'admin_telegram_settings_screen.dart';
 import 'admin_users_screen.dart';
@@ -126,11 +128,25 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 onTap: () => _announcementDialog(context),
               ),
               _AdminTile(
+                icon: Icons.support_agent_outlined,
+                title: 'সাপোর্ট মেসেজ',
+                subtitle: 'ইউজারদের মেসেজ পড়ুন ও উত্তর দিন',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminSupportScreen())),
+              ),
+              _AdminTile(
                 icon: Icons.tune_outlined,
                 title: 'সব সেটিংস এডিট',
                 subtitle: 'বোনাস, উইথড্র, রেফার নিয়ম, ব্যানার ও নোটিশের লেখা',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminSettingsEditScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.dashboard_customize_outlined,
+                title: 'হোম স্ক্রিন সাজাও',
+                subtitle: 'সেকশন টেনে সাজান ও দেখানো/লুকানো ঠিক করুন',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminHomeLayoutScreen())),
               ),
               _AdminTile(
                 icon: Icons.send_outlined,

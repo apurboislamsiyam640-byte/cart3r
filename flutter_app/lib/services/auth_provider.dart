@@ -77,6 +77,13 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Saves profile edits (name / photo) on the server and swaps in the
+  /// returned user object so every screen shows the new profile at once.
+  Future<void> updateProfile({String? name, String? avatarData}) async {
+    _user = await api.updateProfile(name: name, avatarData: avatarData);
+    notifyListeners();
+  }
+
   void setAdminVerified(bool value) {
     _adminVerified = value;
     notifyListeners();

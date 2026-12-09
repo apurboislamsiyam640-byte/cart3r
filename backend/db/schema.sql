@@ -182,6 +182,22 @@ CREATE TABLE IF NOT EXISTS notifications (
 );
 CREATE INDEX IF NOT EXISTS idx_notifications_user ON notifications(user_id, created_at DESC);
 
+-- --------------------------------------------------------------- support
+-- In-app support chat: one flat message stream per user (the admin side
+-- groups by user_id for its conversation list). read_by_admin_at drives
+-- the admin's unread badges; read_by_user_at the user's. WhatsApp stays
+-- as a second contact channel — this table is the in-app one.
+CREATE TABLE IF NOT EXISTS support_messages (
+  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  sender           TEXT NOT NULL CHECK (sender IN ('user','admin')),
+  message          TEXT NOT NULL,
+  read_by_admin_at TIMESTAMPTZ,
+  read_by_user_at  TIMESTAMPTZ,
+  created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_support_messages_user_created ON support_messages(user_id, created_at);
+
 -- ------------------------------------------------------------------ admin
 CREATE TABLE IF NOT EXISTS admin_users (
   user_id     UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
@@ -229,5 +245,41 @@ INSERT INTO app_settings (key, value) VALUES
   ('latest_version_name', '"1.1.0"'::jsonb),       -- newest APK version name shown in the update popup
   ('update_url', '"https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk"'::jsonb), -- APK download link (GitHub latest release)
   ('update_message', '"নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।"'::jsonb), -- update popup message
-  ('force_update', 'false'::jsonb)                -- true = update popup cannot be dismissed
+  ('task_limit_count', '30'::jsonb),              -- max tasks a user may submit per rolling window (0 = limit off)
+  ('task_limit_window_hours', '2'::jsonb),        -- rolling window length (hours) for the task limit
+  ('force_update', 'false'::jsonb),               -- true = update popup cannot be dismissed
+  ('home_layout', '[{"id":"header","visible":true},{"id":"notice","visible":true},{"id":"banner","visible":true},{"id":"balance","visible":true},{"id":"welcome_bonus","visible":true},{"id":"quick_actions","visible":true},{"id":"more_tasks","visible":true},{"id":"progress","visible":true},{"id":"invite","visible":true}]'::jsonb) -- Home section order + visibility, admin-editable (see src/home-layout.js)
 ON CONFLICT (key) DO NOTHING;
+
+-- ------------------------------------------- user_no + profile photo
+-- user_no is the permanent, human-friendly sequential User ID shown in the
+-- app ("User ID: #<user_no>"). It is assigned automatically by the sequence
+-- default, existing rows are backfilled in registration order, and NO API
+-- endpoint can change it. This whole block is idempotent: setup-db.js
+-- re-runs this file on every deploy.
+CREATE SEQUENCE IF NOT EXISTS users_user_no_seq AS BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS user_no BIGINT;
+ALTER TABLE users ALTER COLUMN user_no SET DEFAULT nextval('users_user_no_seq');
+DO $$
+DECLARE max_no BIGINT;
+BEGIN
+  UPDATE users u
+     SET user_no = s.n
+    FROM (
+      SELECT id, (SELECT COALESCE(MAX(user_no), 0) FROM users)
+                 + row_number() OVER (ORDER BY created_at, id) AS n
+        FROM users WHERE user_no IS NULL
+    ) s
+   WHERE u.id = s.id;
+  SELECT MAX(user_no) INTO max_no FROM users;
+  IF max_no IS NOT NULL THEN
+    PERFORM setval('users_user_no_seq', max_no);
+  END IF;
+END $$;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_user_no ON users(user_no);
+ALTER TABLE users ALTER COLUMN user_no SET NOT NULL;
+
+-- Profile photos are stored as base64 JPEG text in the DB: the backend runs
+-- on serverless (Vercel), which has no durable local filesystem, so avatars
+-- cannot live as uploaded files.
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS avatar_data TEXT;

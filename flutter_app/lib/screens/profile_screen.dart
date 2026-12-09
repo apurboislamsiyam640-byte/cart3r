@@ -1,10 +1,15 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/user_model.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'edit_profile_screen.dart';
 import 'invite_screen.dart';
 import 'settings_screen.dart';
 import 'wallet_screen.dart';
@@ -39,15 +44,7 @@ class ProfileScreen extends StatelessWidget {
                 gradient: AppColors.balanceGradient,
                 border: Border.all(color: AppColors.electricBlue, width: 2),
               ),
-              child: Center(
-                child: Text(
-                  (user?.name.isNotEmpty ?? false)
-                      ? user!.name.trim()[0].toUpperCase()
-                      : 'C',
-                  style: const TextStyle(
-                      fontSize: 38, fontWeight: FontWeight.w900),
-                ),
-              ),
+              child: ClipOval(child: _avatarChild(user)),
             ),
           ),
           const SizedBox(height: 12),
@@ -56,8 +53,36 @@ class ProfileScreen extends StatelessWidget {
                 style:
                     const TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
           ),
+          // Permanent User ID — server-assigned, never changes. Shown with a
+          // copy button; it is NOT the referral code (shown separately).
+          if (user?.userNo != null)
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(
+                  '${lang.t('ইউজার আইডি', 'User ID')}: #${user!.userNo}',
+                  style: const TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.electricBlue),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.copy, size: 16),
+                  color: AppColors.textMuted,
+                  visualDensity: VisualDensity.compact,
+                  tooltip: lang.t('কপি করুন', 'Copy'),
+                  onPressed: () {
+                    Clipboard.setData(
+                        ClipboardData(text: '${user.userNo}'));
+                    showMessage(context,
+                        lang.t('ইউজার আইডি কপি হয়েছে', 'User ID copied'));
+                  },
+                ),
+              ],
+            ),
           Center(
-            child: Text('ID: ${user?.referralCode ?? ''}',
+            child: Text(
+                '${lang.t('রেফারেল কোড', 'Referral Code')}: ${user?.referralCode ?? ''}',
                 style: const TextStyle(color: AppColors.textMuted)),
           ),
           const SizedBox(height: 6),
@@ -99,10 +124,8 @@ class ProfileScreen extends StatelessWidget {
           _MenuTile(
             icon: Icons.edit_outlined,
             title: lang.t('প্রোফাইল সম্পাদনা', 'Edit Profile'),
-            onTap: () => showMessage(
-                context,
-                lang.t('প্রোফাইল সম্পাদনার সুযোগ শীঘ্রই সেটিংসে যোগ করা হবে।',
-                    'Profile editing will be available in Settings soon.')),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const EditProfileScreen())),
           ),
           _MenuTile(
             icon: Icons.group_outlined,
@@ -155,6 +178,34 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 }
+
+/// Avatar content for the profile header: the user's photo (base64 JPEG
+/// from the server) when one is set, otherwise the name's initial letter.
+Widget _avatarChild(AppUser? user) {
+  if (user != null && user.hasAvatar) {
+    try {
+      return Image.memory(
+        base64Decode(user.avatarData!),
+        fit: BoxFit.cover,
+        width: 96,
+        height: 96,
+        errorBuilder: (_, __, ___) => _initialLetter(user),
+      );
+    } catch (_) {
+      // Corrupt base64 — fall through to the initial letter.
+    }
+  }
+  return _initialLetter(user);
+}
+
+Widget _initialLetter(AppUser? user) => Center(
+      child: Text(
+        (user?.name.isNotEmpty ?? false)
+            ? user!.name.trim()[0].toUpperCase()
+            : 'C',
+        style: const TextStyle(fontSize: 38, fontWeight: FontWeight.w900),
+      ),
+    );
 
 class _StatBox extends StatelessWidget {
   final String value;

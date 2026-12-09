@@ -1,3 +1,5 @@
+import 'home_layout.dart';
+
 class AppNotification {
   final String id;
   final String type; // welcome_bonus | new_task | task_approved | task_rejected | referral_bonus | withdrawal_approved | withdrawal_rejected | announcement
@@ -85,6 +87,12 @@ class AppSettings {
   final String updateMessage;
   final bool forceUpdate;
 
+  /// Home screen layout (section order + visibility) arranged by the owner
+  /// in the Admin Panel and served by GET /settings. Empty when the server
+  /// sent nothing usable — the Home screen then falls back to the factory
+  /// order with every section visible (see HomeLayout.resolve).
+  final List<HomeSectionSetting> homeLayout;
+
   const AppSettings({
     this.minWithdraw = 200,
     this.welcomeBonus = 50,
@@ -102,6 +110,7 @@ class AppSettings {
     this.updateUrl = '',
     this.updateMessage = 'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।',
     this.forceUpdate = false,
+    this.homeLayout = const [],
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -150,6 +159,7 @@ class AppSettings {
           j['force_update'] == true ||
           j['forceUpdate']?.toString() == 'true' ||
           j['force_update']?.toString() == 'true',
+      homeLayout: HomeLayout.parse(j['homeLayout'] ?? j['home_layout']),
     );
   }
 }

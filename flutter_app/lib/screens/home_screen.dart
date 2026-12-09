@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../config.dart';
 import '../l10n/app_strings.dart';
 import '../models/app_notification.dart';
+import '../models/home_layout.dart';
 import '../models/task_model.dart';
+import '../models/user_model.dart';
 import '../models/wallet_model.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
@@ -21,6 +23,11 @@ import 'withdraw_screen.dart';
 /// brand header, greeting, gradient balance card, Welcome Bonus card,
 /// Quick Actions, More Tasks (Coming Soon rows), today's progress and
 /// the Invite banner. Every amount shown comes from the server.
+///
+/// The sections below the header are ordered (and shown/hidden) by the
+/// owner's Admin Panel layout (AppSettings.homeLayout, stored server-side);
+/// when no layout arrives, Home renders in the factory order with every
+/// section visible — exactly as it always has.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -101,105 +108,98 @@ class _HomeScreenState extends State<HomeScreen> {
     return lang.t('শুভ সন্ধ্যা', 'Good Evening');
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final lang = context.watch<LanguageController>();
-    final user = context.watch<AuthProvider>().user;
-    final doneToday =
-        _tasks.where((t) => t.myStatus == 'approved' || t.myStatus == 'completed').length;
-    final totalToday = _tasks.length;
-    final progress =
-        totalToday == 0 ? 0.0 : (doneToday / totalToday).clamp(0.0, 1.0);
-    final welcomeBonus = _wallet?.welcomeBonus ?? 0;
-    final firstName = (user?.name ?? '').trim().split(' ').first;
-
-    return SafeArea(
-      child: RefreshIndicator(
-        onRefresh: _load,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+  /// The 'header' section: brand row (logo, bell, avatar) + greeting.
+  Widget _buildHeader(LanguageController lang, AppUser? user, String firstName) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        // ---- Brand header: logo left, bell + avatar right ----
+        Row(
           children: [
-            // ---- Brand header: logo left, bell + avatar right ----
-            Row(
+            const Cart3rBrand(),
+            const Spacer(),
+            Stack(
+              clipBehavior: Clip.none,
               children: [
-                const Cart3rBrand(),
-                const Spacer(),
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    _CircleIconButton(
-                      icon: Icons.notifications_outlined,
-                      onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) => const NotificationsScreen())),
-                    ),
-                    Positioned(
-                      top: 9,
-                      right: 10,
-                      child: Container(
-                        width: 8,
-                        height: 8,
-                        decoration: const BoxDecoration(
-                          color: AppColors.danger,
-                          shape: BoxShape.circle,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 10),
-                InkWell(
+                _CircleIconButton(
+                  icon: Icons.notifications_outlined,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const SettingsScreen())),
-                  borderRadius: BorderRadius.circular(999),
+                      builder: (_) => const NotificationsScreen())),
+                ),
+                Positioned(
+                  top: 9,
+                  right: 10,
                   child: Container(
-                    width: 40,
-                    height: 40,
-                    decoration: BoxDecoration(
+                    width: 8,
+                    height: 8,
+                    decoration: const BoxDecoration(
+                      color: AppColors.danger,
                       shape: BoxShape.circle,
-                      gradient: AppColors.primaryGradient,
-                      border: Border.all(
-                          color: Colors.white.withOpacity(0.35), width: 1.2),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      firstName.isNotEmpty
-                          ? firstName[0].toUpperCase()
-                          : 'C',
-                      style: const TextStyle(
-                          fontWeight: FontWeight.w800, fontSize: 16),
                     ),
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 18),
-            // ---- Greeting ----
-            Text('${_greeting(lang)} 👋',
-                style: const TextStyle(
-                    color: AppColors.textMuted, fontSize: 13.5)),
-            const SizedBox(height: 3),
-            Text(
-              lang.t('স্বাগতম, ${user?.name ?? ''}', 'Welcome back, ${user?.name ?? ''}'),
-              style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
-              overflow: TextOverflow.ellipsis,
+            const SizedBox(width: 10),
+            InkWell(
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const SettingsScreen())),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.primaryGradient,
+                  border: Border.all(
+                      color: Colors.white.withOpacity(0.35), width: 1.2),
+                ),
+                alignment: Alignment.center,
+                child: Text(
+                  firstName.isNotEmpty ? firstName[0].toUpperCase() : 'C',
+                  style: const TextStyle(
+                      fontWeight: FontWeight.w800, fontSize: 16),
+                ),
+              ),
             ),
-            Text(lang.t('আজই আয় শুরু করুন!', "Let's earn today!"),
-                style: const TextStyle(color: AppColors.textMuted)),
-            const SizedBox(height: 16),
-            if (_loading)
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
-              )
-            else if (_error != null)
-              EmptyState(
-                  icon: Icons.cloud_off,
-                  message: _error!,
-                  onRetry: _load)
-            else ...[
-              // ---- Admin notice (Admin Panel থেকে বদলানো যায়; খালি = লুকানো) ----
-              if (_settings.appNoticeText.isNotEmpty) ...[
+          ],
+        ),
+        const SizedBox(height: 18),
+        // ---- Greeting ----
+        Text('${_greeting(lang)} 👋',
+            style: const TextStyle(color: AppColors.textMuted, fontSize: 13.5)),
+        const SizedBox(height: 3),
+        Text(
+          lang.t('স্বাগতম, ${user?.name ?? ''}', 'Welcome back, ${user?.name ?? ''}'),
+          style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w800),
+          overflow: TextOverflow.ellipsis,
+        ),
+        Text(lang.t('আজই আয় শুরু করুন!', "Let's earn today!"),
+            style: const TextStyle(color: AppColors.textMuted)),
+        const SizedBox(height: 16),
+      ],
+    );
+  }
+
+  /// Every Home section keyed by its layout id (see models/home_layout.dart).
+  /// Spacing that used to sit between sections is folded into each section
+  /// (as leading/trailing gaps) so any order still looks right.
+  Map<String, Widget> _sectionWidgets({
+    required LanguageController lang,
+    required AppUser? user,
+    required String firstName,
+    required double welcomeBonus,
+    required double progress,
+    required int doneToday,
+    required int totalToday,
+  }) {
+    return {
+      'header': _buildHeader(lang, user, firstName),
+      // ---- Admin notice (Admin Panel থেকে বদলানো যায়; খালি = লুকানো) ----
+      'notice': _settings.appNoticeText.isEmpty
+          ? const SizedBox.shrink()
+          : Column(
+              children: [
                 GlassCard(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -217,8 +217,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 14),
               ],
-              // ---- Admin home banner text (খালি থাকলে দেখাবে না) ----
-              if (_settings.homeBannerText.isNotEmpty) ...[
+            ),
+      // ---- Admin home banner text (খালি থাকলে দেখাবে না) ----
+      'banner': _settings.homeBannerText.isEmpty
+          ? const SizedBox.shrink()
+          : Column(
+              children: [
                 GlassCard(
                   gradient: AppColors.balanceGradient,
                   child: Row(
@@ -236,96 +240,98 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
                 const SizedBox(height: 14),
               ],
-              // ---- Balance card (sample style) ----
-              GlassCard(
-                gradient: AppColors.balanceGradient,
-                padding: const EdgeInsets.all(20),
-                child: Stack(
+            ),
+      // ---- Balance card (sample style) ----
+      'balance': GlassCard(
+        gradient: AppColors.balanceGradient,
+        padding: const EdgeInsets.all(20),
+        child: Stack(
+          children: [
+            Positioned(
+              top: -6,
+              right: -2,
+              child: Icon(Icons.account_balance_wallet,
+                  size: 74, color: Colors.white.withOpacity(0.14)),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
                   children: [
-                    Positioned(
-                      top: -6,
-                      right: -2,
-                      child: Icon(Icons.account_balance_wallet,
-                          size: 74, color: Colors.white.withOpacity(0.14)),
+                    const Icon(Icons.visibility_outlined,
+                        size: 17, color: Colors.white70),
+                    const SizedBox(width: 7),
+                    Text(lang.t('মোট ওয়ালেট ব্যালেন্স', 'Total Wallet Balance'),
+                        style: const TextStyle(color: Colors.white70)),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                TweenAnimationBuilder<double>(
+                  tween: Tween(end: _wallet?.totalBalance ?? 0),
+                  duration: const Duration(milliseconds: 700),
+                  builder: (context, value, _) => Text(
+                    formatTaka(value),
+                    style: const TextStyle(
+                        fontSize: 32, fontWeight: FontWeight.w900),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: const BoxDecoration(
+                          color: AppColors.green, shape: BoxShape.circle),
                     ),
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            const Icon(Icons.visibility_outlined,
-                                size: 17, color: Colors.white70),
-                            const SizedBox(width: 7),
-                            Text(lang.t('মোট ওয়ালেট ব্যালেন্স', 'Total Wallet Balance'),
-                                style: const TextStyle(color: Colors.white70)),
-                          ],
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        lang.t(
+                            'তোলার যোগ্য: ${formatTaka(_wallet?.availableBalance ?? 0)}',
+                            'Available for withdrawal: ${formatTaka(_wallet?.availableBalance ?? 0)}'),
+                        style: const TextStyle(
+                            color: Colors.white70, fontSize: 12.5),
+                      ),
+                    ),
+                    InkWell(
+                      onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                              builder: (_) => const WithdrawScreen())),
+                      borderRadius: BorderRadius.circular(999),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.20),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                              color: Colors.white.withOpacity(0.40)),
                         ),
-                        const SizedBox(height: 8),
-                        TweenAnimationBuilder<double>(
-                          tween: Tween(end: _wallet?.totalBalance ?? 0),
-                          duration: const Duration(milliseconds: 700),
-                          builder: (context, value, _) => Text(
-                            formatTaka(value),
-                            style: const TextStyle(
-                                fontSize: 32, fontWeight: FontWeight.w900),
-                          ),
-                        ),
-                        const SizedBox(height: 12),
-                        Row(
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 8,
-                              height: 8,
-                              decoration: const BoxDecoration(
-                                  color: AppColors.green,
-                                  shape: BoxShape.circle),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                lang.t(
-                                    'তোলার যোগ্য: ${formatTaka(_wallet?.availableBalance ?? 0)}',
-                                    'Available for withdrawal: ${formatTaka(_wallet?.availableBalance ?? 0)}'),
+                            Text(lang.t('উইথড্র', 'Withdraw'),
                                 style: const TextStyle(
-                                    color: Colors.white70, fontSize: 12.5),
-                              ),
-                            ),
-                            InkWell(
-                              onTap: () => Navigator.of(context).push(
-                                  MaterialPageRoute(
-                                      builder: (_) => const WithdrawScreen())),
-                              borderRadius: BorderRadius.circular(999),
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 14, vertical: 8),
-                                decoration: BoxDecoration(
-                                  color: Colors.white.withOpacity(0.20),
-                                  borderRadius: BorderRadius.circular(999),
-                                  border: Border.all(
-                                      color: Colors.white.withOpacity(0.40)),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(lang.t('উইথড্র', 'Withdraw'),
-                                        style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13)),
-                                    const SizedBox(width: 5),
-                                    const Icon(Icons.arrow_forward, size: 15),
-                                  ],
-                                ),
-                              ),
-                            ),
+                                    fontWeight: FontWeight.w700, fontSize: 13)),
+                            const SizedBox(width: 5),
+                            const Icon(Icons.arrow_forward, size: 15),
                           ],
                         ),
-                      ],
+                      ),
                     ),
                   ],
                 ),
-              ),
-              // ---- Welcome Bonus card (green glass, like the sample) ----
-              if (welcomeBonus > 0) ...[
+              ],
+            ),
+          ],
+        ),
+      ),
+      // ---- Welcome Bonus card (green glass, like the sample) ----
+      'welcome_bonus': welcomeBonus <= 0
+          ? const SizedBox.shrink()
+          : Column(
+              children: [
                 const SizedBox(height: 12),
                 GlassCard(
                   padding:
@@ -370,228 +376,288 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 ),
               ],
-              const SizedBox(height: 20),
-              // ---- Quick Actions ----
-              SectionHeader(
-                title: lang.t('কুইক অ্যাকশন', 'Quick Actions'),
-                actionLabel: lang.t('সব দেখুন', 'See All'),
-                onAction: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const TasksScreen(standalone: true))),
+            ),
+      // ---- Quick Actions ----
+      'quick_actions': Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const SizedBox(height: 20),
+          SectionHeader(
+            title: lang.t('কুইক অ্যাকশন', 'Quick Actions'),
+            actionLabel: lang.t('সব দেখুন', 'See All'),
+            onAction: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const TasksScreen(standalone: true))),
+          ),
+          const SizedBox(height: 10),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: GlassCard(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF1D4ED8), Color(0xFF7C3AED)],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const TasksScreen(standalone: true))),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const IconTile(
+                        icon: Icons.edit_note,
+                        color: AppColors.electricBlue,
+                        size: 50,
+                        iconSize: 27,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(lang.t('ডাটা এন্ট্রি টাস্ক', 'Data Entry Tasks'),
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 3),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              lang.t('টাস্ক করে আয় করুন', 'Earn per task'),
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 12),
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right,
+                              size: 17, color: Colors.white70),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              const SizedBox(height: 10),
-              Row(
+              const SizedBox(width: 12),
+              Expanded(
+                child: GlassCard(
+                  onTap: _claimingBonus ? null : _claimDailyBonus,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const IconTile(
+                        icon: Icons.card_giftcard,
+                        color: AppColors.purpleBright,
+                        size: 50,
+                        iconSize: 27,
+                      ),
+                      const SizedBox(height: 12),
+                      Text(lang.t('ডেইলি বোনাস', 'Daily Bonus'),
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 3),
+                      Text(
+                        lang.t('প্রতিদিনের পুরস্কার নিন', 'Claim daily reward'),
+                        style: const TextStyle(
+                            color: AppColors.textMuted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: AppColors.orange.withOpacity(0.20),
+                          borderRadius: BorderRadius.circular(999),
+                          border: Border.all(
+                              color: AppColors.orange.withOpacity(0.6)),
+                        ),
+                        child: _claimingBonus
+                            ? const SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                    strokeWidth: 2, color: AppColors.orange))
+                            : Text(lang.t('বোনাস নিন', 'Claim'),
+                                style: const TextStyle(
+                                    color: AppColors.orange,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700)),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+        ],
+      ),
+      // ---- More Tasks (Coming Soon rows, sample style) ----
+      'more_tasks': Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(title: lang.t('আরও টাস্ক', 'More Tasks')),
+          const SizedBox(height: 10),
+          const ComingSoonRow(
+            category: TaskCategory.survey,
+            icon: Icons.fact_check,
+            color: AppColors.green,
+          ),
+          const ComingSoonRow(
+            category: TaskCategory.video,
+            icon: Icons.play_circle_fill,
+            color: AppColors.pink,
+          ),
+          const ComingSoonRow(
+            category: TaskCategory.appInstall,
+            icon: Icons.download,
+            color: AppColors.orange,
+          ),
+          const ComingSoonRow(
+            category: TaskCategory.imageTagging,
+            icon: Icons.image,
+            color: AppColors.cyan,
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+      // ---- Today's progress ----
+      'progress': Column(
+        children: [
+          GlassCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(lang.t('আজকের অগ্রগতি', "Today's Progress"),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                    Text('${(progress * 100).round()}%',
+                        style: const TextStyle(
+                            color: AppColors.electricBlue,
+                            fontWeight: FontWeight.w700)),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(999),
+                  child: LinearProgressIndicator(
+                    value: progress,
+                    minHeight: 9,
+                    backgroundColor: Colors.white.withOpacity(0.12),
+                    valueColor: const AlwaysStoppedAnimation(AppColors.green),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                    lang.t('$doneToday / $totalToday টাস্ক সম্পন্ন',
+                        '$doneToday / $totalToday tasks completed'),
+                    style: const TextStyle(color: AppColors.textMuted)),
+              ],
+            ),
+          ),
+          const SizedBox(height: 14),
+        ],
+      ),
+      // ---- Invite banner (sample style, white pill button) ----
+      'invite': GlassCard(
+        gradient: const LinearGradient(
+          colors: [Color(0xFF6D28D9), Color(0xFF1D4ED8)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => const InviteScreen())),
+        child: Row(
+          children: [
+            const Icon(Icons.group_add, size: 36, color: AppColors.gold),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(
-                    child: GlassCard(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFF1D4ED8), Color(0xFF7C3AED)],
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                      ),
-                      onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (_) =>
-                                  const TasksScreen(standalone: true))),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const IconTile(
-                            icon: Icons.edit_note,
-                            color: AppColors.electricBlue,
-                            size: 50,
-                            iconSize: 27,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(lang.t('ডাটা এন্ট্রি টাস্ক', 'Data Entry Tasks'),
-                              style: const TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 3),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  lang.t('টাস্ক করে আয় করুন', 'Earn per task'),
-                                  style: const TextStyle(
-                                      color: Colors.white70, fontSize: 12),
-                                ),
-                              ),
-                              const Icon(Icons.chevron_right,
-                                  size: 17, color: Colors.white70),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: GlassCard(
-                      onTap: _claimingBonus ? null : _claimDailyBonus,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const IconTile(
-                            icon: Icons.card_giftcard,
-                            color: AppColors.purpleBright,
-                            size: 50,
-                            iconSize: 27,
-                          ),
-                          const SizedBox(height: 12),
-                          Text(lang.t('ডেইলি বোনাস', 'Daily Bonus'),
-                              style: const TextStyle(
-                                  fontSize: 15, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 3),
-                          Text(
-                            lang.t('প্রতিদিনের পুরস্কার নিন', 'Claim daily reward'),
-                            style: const TextStyle(
-                                color: AppColors.textMuted, fontSize: 12),
-                          ),
-                          const SizedBox(height: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 10, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppColors.orange.withOpacity(0.20),
-                              borderRadius: BorderRadius.circular(999),
-                              border: Border.all(
-                                  color: AppColors.orange.withOpacity(0.6)),
-                            ),
-                            child: _claimingBonus
-                                ? const SizedBox(
-                                    width: 14,
-                                    height: 14,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        color: AppColors.orange))
-                                : Text(lang.t('বোনাস নিন', 'Claim'),
-                                    style: const TextStyle(
-                                        color: AppColors.orange,
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.w700)),
-                          ),
-                        ],
-                      ),
-                    ),
+                  Text(lang.t('বন্ধুদের ইনভাইট করুন', 'Invite Friends'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, fontSize: 15)),
+                  Text(
+                    lang.t(
+                        'প্রতি রেফারেলে ${formatTaka(_settings.referralBonus > 0 ? _settings.referralBonus : AppConfig.referralBonus)} বোনাস',
+                        'Earn ${formatTaka(_settings.referralBonus > 0 ? _settings.referralBonus : AppConfig.referralBonus)} per referral'),
+                    style:
+                        const TextStyle(color: Colors.white70, fontSize: 12.5),
                   ),
                 ],
               ),
-              const SizedBox(height: 20),
-              // ---- More Tasks (Coming Soon rows, sample style) ----
-              SectionHeader(title: lang.t('আরও টাস্ক', 'More Tasks')),
-              const SizedBox(height: 10),
-              const ComingSoonRow(
-                category: TaskCategory.survey,
-                icon: Icons.fact_check,
-                color: AppColors.green,
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(999),
               ),
-              const ComingSoonRow(
-                category: TaskCategory.video,
-                icon: Icons.play_circle_fill,
-                color: AppColors.pink,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(lang.t('ইনভাইট করুন', 'Invite Now'),
+                      style: const TextStyle(
+                          color: Color(0xFF4C1D95),
+                          fontWeight: FontWeight.w800,
+                          fontSize: 12.5)),
+                  const SizedBox(width: 4),
+                  const Icon(Icons.arrow_forward,
+                      size: 14, color: Color(0xFF4C1D95)),
+                ],
               ),
-              const ComingSoonRow(
-                category: TaskCategory.appInstall,
-                icon: Icons.download,
-                color: AppColors.orange,
-              ),
-              const ComingSoonRow(
-                category: TaskCategory.imageTagging,
-                icon: Icons.image,
-                color: AppColors.cyan,
-              ),
-              const SizedBox(height: 8),
-              // ---- Today's progress ----
-              GlassCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(lang.t('আজকের অগ্রগতি', "Today's Progress"),
-                            style: const TextStyle(fontWeight: FontWeight.w700)),
-                        Text('${(progress * 100).round()}%',
-                            style: const TextStyle(
-                                color: AppColors.electricBlue,
-                                fontWeight: FontWeight.w700)),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(999),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 9,
-                        backgroundColor: Colors.white.withOpacity(0.12),
-                        valueColor:
-                            const AlwaysStoppedAnimation(AppColors.green),
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                        lang.t('$doneToday / $totalToday টাস্ক সম্পন্ন',
-                            '$doneToday / $totalToday tasks completed'),
-                        style: const TextStyle(color: AppColors.textMuted)),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 14),
-              // ---- Invite banner (sample style, white pill button) ----
-              GlassCard(
-                gradient: const LinearGradient(
-                  colors: [Color(0xFF6D28D9), Color(0xFF1D4ED8)],
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                ),
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const InviteScreen())),
-                child: Row(
-                  children: [
-                    const Icon(Icons.group_add,
-                        size: 36, color: AppColors.gold),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(lang.t('বন্ধুদের ইনভাইট করুন', 'Invite Friends'),
-                              style: const TextStyle(
-                                  fontWeight: FontWeight.w800, fontSize: 15)),
-                          Text(
-                            lang.t(
-                                'প্রতি রেফারেলে ${formatTaka(_settings.referralBonus > 0 ? _settings.referralBonus : AppConfig.referralBonus)} বোনাস',
-                                'Earn ${formatTaka(_settings.referralBonus > 0 ? _settings.referralBonus : AppConfig.referralBonus)} per referral'),
-                            style: const TextStyle(
-                                color: Colors.white70, fontSize: 12.5),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 13, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(lang.t('ইনভাইট করুন', 'Invite Now'),
-                              style: const TextStyle(
-                                  color: Color(0xFF4C1D95),
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 12.5)),
-                          const SizedBox(width: 4),
-                          const Icon(Icons.arrow_forward,
-                              size: 14, color: Color(0xFF4C1D95)),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+            ),
+          ],
+        ),
+      ),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
+    final user = context.watch<AuthProvider>().user;
+    final doneToday =
+        _tasks.where((t) => t.myStatus == 'approved' || t.myStatus == 'completed').length;
+    final totalToday = _tasks.length;
+    final progress =
+        totalToday == 0 ? 0.0 : (doneToday / totalToday).clamp(0.0, 1.0);
+    final welcomeBonus = _wallet?.welcomeBonus ?? 0;
+    final firstName = (user?.name ?? '').trim().split(' ').first;
+    final sectionWidgets = (_loading || _error != null)
+        ? const <String, Widget>{}
+        : _sectionWidgets(
+            lang: lang,
+            user: user,
+            firstName: firstName,
+            welcomeBonus: welcomeBonus,
+            progress: progress,
+            doneToday: doneToday,
+            totalToday: totalToday,
+          );
+
+    return SafeArea(
+      child: RefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+          children: [
+            if (_loading || _error != null) ...[
+              // While loading (or on error) only the header is shown above
+              // the spinner / retry state — as before. The arranged layout
+              // applies once the content has loaded.
+              _buildHeader(lang, user, firstName),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 40),
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                EmptyState(
+                    icon: Icons.cloud_off, message: _error!, onRetry: _load),
+            ] else ...[
+              // Content sections in the owner's saved order; hidden ones
+              // are skipped. resolve() falls back to the factory layout
+              // when the server sent nothing usable.
+              for (final section in HomeLayout.resolve(_settings.homeLayout))
+                if (section.visible) sectionWidgets[section.id]!,
             ],
           ],
         ),

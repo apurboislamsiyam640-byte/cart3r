@@ -108,6 +108,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
+            if (u.userNo != null) _detailRow('ইউজার আইডি', '#${u.userNo}'),
             _detailRow('Gmail', u.email),
             _detailRow('WhatsApp', u.whatsapp),
             _detailRow('রেফারেল কোড', u.referralCode),

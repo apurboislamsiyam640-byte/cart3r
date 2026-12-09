@@ -5,6 +5,7 @@ const { pool, withTx, getSetting, setSetting } = require('../db');
 const { requireAdmin } = require('../middleware/auth');
 const { fail, toPaisa, toTaka, txRef, audit, userView, pageParams, asyncRoute } = require('../utils');
 const { createNotification } = require('../services/notifications');
+const { normalizeHomeLayout } = require('../home-layout');
 const { credit } = require('./auth');
 const { taskView } = require('./tasks');
 const withdrawalView = require('./withdrawals').view;
@@ -326,12 +327,32 @@ router.put('/settings', asyncRoute(async (req, res) => {
       if (!Number.isInteger(n) || n < 0) throw fail(400, 'latest_version_code must be an integer >= 0');
       await setSetting(client, 'latest_version_code', n, req.user.id);
     }
+    // Task limit: max tasks a user may submit inside a rolling window
+    // (routes/tasks.js enforces it on start/submit). Plain counts stored
+    // as-is; 0 disables the limit. These numbers are admin-only — they are
+    // never served by GET /api/settings and never shown in the app UI.
+    for (const key of ['task_limit_count', 'task_limit_window_hours']) {
+      if (b[key] !== undefined) {
+        const n = Number(b[key]);
+        if (!Number.isInteger(n) || n < 0) throw fail(400, `${key} must be an integer >= 0`);
+        await setSetting(client, key, n, req.user.id);
+      }
+    }
     // Force update: when true the in-app update popup cannot be dismissed.
     // Accept a real boolean (admin UI) or a 'true'/'false' string.
     if (b.force_update !== undefined) {
       const v = b.force_update;
       if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'force_update must be a boolean');
       await setSetting(client, 'force_update', v === true || v === 'true', req.user.id);
+    }
+    // Home screen layout: an array of {id, visible} (or its JSON string).
+    // Normalized before storing — unknown ids dropped, duplicates removed,
+    // sections missing from the list appended as visible — so the app
+    // always receives a complete layout via GET /api/settings.
+    if (b.home_layout !== undefined) {
+      const normalized = normalizeHomeLayout(b.home_layout);
+      if (!normalized) throw fail(400, 'home_layout must be an array of {id, visible} entries');
+      await setSetting(client, 'home_layout', normalized, req.user.id);
     }
     // Telegram settings are written server-side only; the token is stored in
     // app_settings on the server and never sent back out (see GET above).

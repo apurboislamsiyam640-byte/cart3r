@@ -1,11 +1,21 @@
 # This is a generated file; do not edit or check into version control.
 file_picker=/home/hatch/.pub-cache/hosted/pub.dev/file_picker-8.3.2/
+file_selector_linux=/home/hatch/.pub-cache/hosted/pub.dev/file_selector_linux-0.9.3+2/
+file_selector_macos=/home/hatch/.pub-cache/hosted/pub.dev/file_selector_macos-0.9.4+2/
+file_selector_windows=/home/hatch/.pub-cache/hosted/pub.dev/file_selector_windows-0.9.3+4/
 flutter_plugin_android_lifecycle=/home/hatch/.pub-cache/hosted/pub.dev/flutter_plugin_android_lifecycle-2.0.22/
 flutter_secure_storage=/home/hatch/.pub-cache/hosted/pub.dev/flutter_secure_storage-9.2.4/
 flutter_secure_storage_linux=/home/hatch/.pub-cache/hosted/pub.dev/flutter_secure_storage_linux-1.2.3/
 flutter_secure_storage_macos=/home/hatch/.pub-cache/hosted/pub.dev/flutter_secure_storage_macos-3.1.3/
 flutter_secure_storage_web=/home/hatch/.pub-cache/hosted/pub.dev/flutter_secure_storage_web-1.2.1/
 flutter_secure_storage_windows=/home/hatch/.pub-cache/hosted/pub.dev/flutter_secure_storage_windows-3.1.2/
+image_picker=/home/hatch/.pub-cache/hosted/pub.dev/image_picker-1.1.2/
+image_picker_android=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_android-0.8.12+12/
+image_picker_for_web=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_for_web-3.0.6/
+image_picker_ios=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_ios-0.8.12+2/
+image_picker_linux=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_linux-0.2.1+2/
+image_picker_macos=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_macos-0.2.1+2/
+image_picker_windows=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_windows-0.2.1+1/
 open_filex=/home/hatch/.pub-cache/hosted/pub.dev/open_filex-4.7.0/
 path_provider=/home/hatch/.pub-cache/hosted/pub.dev/path_provider-2.1.5/
 path_provider_android=/home/hatch/.pub-cache/hosted/pub.dev/path_provider_android-2.2.10/

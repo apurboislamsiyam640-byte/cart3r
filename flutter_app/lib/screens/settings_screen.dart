@@ -11,6 +11,7 @@ import '../widgets/common_widgets.dart';
 import '../admin/admin_gate_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
+import 'support_screen.dart';
 
 /// Settings. Contains the locked "Admin Panel" entry: every user can see
 /// the label, but opening it requires the server-side admin gate
@@ -126,6 +127,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: lang.notifications,
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const NotificationsScreen())),
+            ),
+            _tile(
+              context,
+              icon: Icons.support_agent_outlined,
+              title: lang.t('সাপোর্ট', 'Support'),
+              subtitle: lang.t('অ্যাপে মেসেজ পাঠান — Admin উত্তর দেবে',
+                  'Message us in the app — the admin will reply'),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                  builder: (_) => const SupportScreen())),
             ),
             _tile(
               context,

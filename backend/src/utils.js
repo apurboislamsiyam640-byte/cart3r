@@ -71,10 +71,19 @@ function userView(u) {
     role: u.role, status: appStatus, account_status: u.status, is_verified: u.is_verified,
     referral_code: u.referral_code, referred_by_user_id: u.referred_by_user_id,
     last_login_at: u.last_login_at, created_at: u.created_at,
+    // user_no: permanent sequential User ID. Display-only — no endpoint
+    // accepts it as input, so it can never be changed through the API.
+    user_no: u.user_no ?? null,
+    // avatar_data: base64 JPEG from user_profiles, present only when the
+    // caller joined the profile row (GET/PUT /auth/me, login). NULL/absent
+    // everywhere else (e.g. admin lists) so list payloads stay small.
+    avatar_data: u.avatar_data ?? null,
     // camelCase aliases: the Flutter app's AppUser.fromJson parses these keys.
     name: u.full_name, email: u.gmail, whatsapp: u.whatsapp_number,
     referralCode: u.referral_code, verified: u.is_verified === true,
     createdAt: u.created_at,
+    userNo: u.user_no ?? null,
+    avatarData: u.avatar_data ?? null,
   };
 }
 function asyncRoute(fn) {

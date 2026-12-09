@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../services/referral_promo.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -26,11 +27,14 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
-    // In-app update check (APK-link distribution): once per app launch,
-    // after the session is restored and the shell is on screen. Shows the
-    // update popup only when the server reports a newer version.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) UpdateService.maybeShowUpdateDialog(context);
+    // Launch popups, once per app launch, after the session is restored
+    // and the shell is on screen. Priority: the in-app UPDATE popup wins —
+    // the referral promo is shown only when no update popup appeared.
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      final updateShown = await UpdateService.maybeShowUpdateDialog(context);
+      if (!mounted || updateShown) return;
+      await ReferralPromo.maybeShow(context);
     });
   }
 
