@@ -1,0 +1,52 @@
+# CART3R — Build the Android APK on GitHub (no Flutter install needed).
+#
+# How to use (browser only):
+#   1. Put this whole CART3R project on GitHub.
+#   2. Deploy the backend first (see backend/render.yaml) and copy its URL,
+#      e.g. https://cart3r-backend-xxxx.onrender.com
+#   3. GitHub repo -> Actions -> "Build CART3R APK" -> Run workflow ->
+#      paste the backend URL into "api_base_url" -> Run.
+#   4. When it finishes, download "cart3r-apk" from the run's Artifacts.
+#      Inside is app-release.apk — install it on an Android phone.
+#
+# Notes: the release build is signed with the debug key for now (see
+# flutter_app/android/app/build.gradle). That is fine for installing the
+# APK directly from a file. Before publishing on Google Play, a proper
+# release signing key must be added — the guide in CART3R_NEXT_STEPS.md
+# says so. Never paste the Telegram bot token or any password here.
+
+name: Build CART3R APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      api_base_url:
+        description: "Backend API URL (from Render, e.g. https://cart3r-backend-xxxx.onrender.com)"
+        required: true
+        type: string
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: "3.22.x"
+          channel: stable
+
+      - name: Install dependencies
+        working-directory: flutter_app
+        run: flutter pub get
+
+      - name: Build release APK
+        working-directory: flutter_app
+        run: flutter build apk --release --dart-define=CART3R_API_BASE_URL=${{ inputs.api_base_url }}
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: cart3r-apk
+          path: flutter_app/build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
