@@ -6,7 +6,6 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      workflows: write
     steps:
       - uses: actions/checkout@v4
       - name: Unzip project into repo root
@@ -16,6 +15,14 @@ jobs:
           cp -a /tmp/unz/cart3r/. .
           rm -f CART3R.zip
           rm -rf backend/node_modules
+          git checkout -- .github/workflows/unzip.yml || true
+          find .github/workflows -type f ! -name 'unzip.yml' -delete
+      - name: Show workflow files from the zip
+        run: |
+          echo '--- workflow files in zip ---'
+          find /tmp/unz/cart3r/.github -type f || echo 'no .github dir'
+          echo '--- build-apk.yml content ---'
+          cat /tmp/unz/cart3r/.github/workflows/build-apk.yml
       - name: Commit files
         run: |
           git config user.name "cart3r-bot"
