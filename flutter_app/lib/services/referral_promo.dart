@@ -18,11 +18,13 @@ class ReferralPromo {
 
   static bool _shownThisLaunch = false;
 
-  /// Shows the promo popup unless it already ran this launch. Silently
-  /// does nothing when the context is gone; a failed settings fetch only
-  /// means the bonus amount is omitted from the text.
-  static Future<void> maybeShow(BuildContext context) async {
-    if (_shownThisLaunch) return;
+  /// Shows the promo popup unless it already ran this launch. Returns
+  /// true when the popup was actually shown (MainShell uses this to keep
+  /// launch popups from stacking). Silently does nothing when the context
+  /// is gone; a failed settings fetch only means the bonus amount is
+  /// omitted from the text.
+  static Future<bool> maybeShow(BuildContext context) async {
+    if (_shownThisLaunch) return false;
     _shownThisLaunch = true;
 
     var referralBonus = 0.0;
@@ -32,7 +34,7 @@ class ReferralPromo {
     } catch (_) {
       // Offline / server error: still show the promo, without an amount.
     }
-    if (!context.mounted) return;
+    if (!context.mounted) return false;
 
     final lang = context.read<LanguageController>();
     final bonusLine = referralBonus > 0
@@ -104,5 +106,6 @@ class ReferralPromo {
         MaterialPageRoute(builder: (_) => const InviteScreen()),
       );
     }
+    return true;
   }
 }

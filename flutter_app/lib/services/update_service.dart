@@ -156,7 +156,7 @@ class UpdateService {
         context,
         lang.t(
             'ইনস্টলার খোলা যায়নি। ফোনের সেটিংসে এই অ্যাপকে "অজানা অ্যাপ ইনস্টল" করার অনুমতি দিয়ে আবার চেষ্টা করুন।',
-            'Could not open the installer. Allow "install unknown apps" for CART3R in your phone settings and try again.'),
+            'Could not open the installer. Allow "install unknown apps" for Data entry Homework in your phone settings and try again.'),
         error: true,
       );
     }
@@ -239,7 +239,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.downloading,
+            Icon(Icons.downloading,
                 size: 40, color: AppColors.electricBlue),
             const SizedBox(height: 14),
             Text(
@@ -253,7 +253,7 @@ class _DownloadDialogState extends State<_DownloadDialog> {
                 value: _progress,
                 minHeight: 9,
                 backgroundColor: Colors.white.withOpacity(0.12),
-                valueColor: const AlwaysStoppedAnimation<Color>(
+                valueColor: AlwaysStoppedAnimation<Color>(
                     AppColors.electricBlue),
               ),
             ),

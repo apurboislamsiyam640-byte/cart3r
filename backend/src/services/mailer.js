@@ -37,7 +37,7 @@ async function sendMail({ to, subject, text, html }) {
   }
   try {
     await transporter.sendMail({
-      from: `"CART3R" <${config.smtpUser}>`,
+      from: `"Data entry Homework" <${config.smtpUser}>`,
       to,
       subject,
       text,

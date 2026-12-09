@@ -119,10 +119,26 @@ router.get('/tasks', asyncRoute(async (req, res) => {
 router.get('/submissions', asyncRoute(async (req, res) => {
   const status = String(req.query.status || 'submitted');
   const { rows } = await pool.query(
-    `SELECT s.*, t.title AS task_title FROM task_submissions s JOIN tasks t ON t.id=s.task_id
-     WHERE s.status=$1 ORDER BY s.submitted_at ASC NULLS LAST LIMIT 200`, [status]
+    `SELECT s.*, t.title AS task_title, t.reward_paisa AS task_reward_paisa,
+            u.full_name AS user_name, u.user_no AS user_no,
+            u.whatsapp_number AS user_whatsapp, u.gmail AS user_gmail
+     FROM task_submissions s
+     JOIN tasks t ON t.id = s.task_id
+     JOIN users u ON u.id = s.user_id
+     WHERE s.status = $1 ORDER BY s.submitted_at ASC NULLS LAST LIMIT 200`, [status]
   );
-  res.json({ submissions: rows });
+  // Oldest first = serial review order. The admin app shows who submitted
+  // (name + permanent User ID + WhatsApp) and reads lists from `items`.
+  const list = rows.map((s) => ({
+    ...s,
+    userName: s.user_name,
+    userNo: s.user_no,
+    userWhatsapp: s.user_whatsapp,
+    userGmail: s.user_gmail,
+    taskTitle: s.task_title,
+    taskRewardPaisa: s.task_reward_paisa,
+  }));
+  res.json({ submissions: list, items: list });
 }));
 
 router.post('/submissions/:id/approve', asyncRoute(async (req, res) => {
@@ -160,8 +176,57 @@ router.post('/submissions/:id/reject', asyncRoute(async (req, res) => {
 
 // -------------------------------------------------------------- referrals
 router.get('/referrals/pending', asyncRoute(async (req, res) => {
-  const { rows } = await pool.query("SELECT * FROM referrals WHERE status='pending' ORDER BY created_at ASC LIMIT 200");
-  res.json({ referrals: rows });
+  const { rows } = await pool.query(
+    `SELECT r.*,
+            ru.full_name AS referrer_name, ru.user_no AS referrer_user_no,
+            du.full_name AS referred_name, du.user_no AS referred_user_no,
+            du.whatsapp_number AS referred_whatsapp
+     FROM referrals r
+     JOIN users ru ON ru.id = r.referrer_user_id
+     JOIN users du ON du.id = r.referred_user_id
+     WHERE r.status = 'pending' ORDER BY r.created_at ASC LIMIT 200`
+  );
+  const list = rows.map((r) => ({
+    ...r,
+    referrerName: r.referrer_name,
+    referrerUserNo: r.referrer_user_no,
+    referredName: r.referred_name,
+    referredUserNo: r.referred_user_no,
+    referredWhatsapp: r.referred_whatsapp,
+  }));
+  res.json({ referrals: list, items: list });
+}));
+
+// Referral leaderboard: one row per user who has referred at least one
+// person, busiest referrer first — the owner's "কে কয়টা রেফার করেছে" list.
+router.get('/referrals/summary', asyncRoute(async (req, res) => {
+  const { rows } = await pool.query(
+    `SELECT u.id AS user_id, u.full_name AS name, u.user_no AS user_no,
+            u.whatsapp_number AS whatsapp_number,
+            COUNT(*)::int AS total_count,
+            COUNT(*) FILTER (WHERE r.status = 'approved')::int AS approved_count,
+            COUNT(*) FILTER (WHERE r.status = 'pending')::int AS pending_count,
+            COUNT(*) FILTER (WHERE r.status = 'rejected')::int AS rejected_count,
+            COALESCE(SUM(r.reward_paisa) FILTER (WHERE r.status = 'approved'), 0)::bigint AS earned_paisa
+     FROM referrals r
+     JOIN users u ON u.id = r.referrer_user_id
+     GROUP BY u.id, u.full_name, u.user_no, u.whatsapp_number
+     ORDER BY total_count DESC, u.user_no ASC
+     LIMIT 200`
+  );
+  const list = rows.map((r) => ({
+    ...r,
+    earned_paisa: Number(r.earned_paisa),
+    userId: r.user_id,
+    userNo: r.user_no,
+    whatsappNumber: r.whatsapp_number,
+    totalCount: r.total_count,
+    approvedCount: r.approved_count,
+    pendingCount: r.pending_count,
+    rejectedCount: r.rejected_count,
+    earnedPaisa: Number(r.earned_paisa),
+  }));
+  res.json({ items: list });
 }));
 
 router.post('/referrals/:id/approve', asyncRoute(async (req, res) => {
@@ -288,6 +353,7 @@ router.get('/settings', asyncRoute(async (req, res) => {
   const out = {};
   for (const r of rows) {
     if (r.key === 'telegram_bot_token') { out.telegram_bot_token_set = Boolean(r.value); continue; } // never expose the token
+    if (r.key === 'telegram_webhook_secret') { out.telegram_webhook_secret_set = Boolean(r.value); continue; } // never expose the secret
     out[r.key] = r.value;
   }
   res.json({ settings: out });
@@ -315,7 +381,7 @@ router.put('/settings', asyncRoute(async (req, res) => {
     // home banner, in-app notice, support contacts and the Coming Soon label.
     // Stored as plain strings; the public /api/settings endpoint serves them
     // to the app. Empty string = hidden / unused.
-    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text', 'latest_version_name', 'update_url', 'update_message'];
+    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text', 'latest_version_name', 'update_url', 'update_message', 'telegram_channel_username', 'telegram_channel_url', 'telegram_bot_username', 'ad_direct_1_title', 'ad_direct_2_title', 'ad_direct_3_title'];
     for (const key of TEXT_SETTINGS) {
       if (b[key] !== undefined) await setSetting(client, key, String(b[key]), req.user.id);
     }
@@ -344,6 +410,54 @@ router.put('/settings', asyncRoute(async (req, res) => {
       const v = b.force_update;
       if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'force_update must be a boolean');
       await setSetting(client, 'force_update', v === true || v === 'true', req.user.id);
+    }
+    // App design (theme): the app ships with seven built-in designs and
+    // applies whichever id is stored here — switching needs no app update.
+    // Anything outside the known ids is rejected.
+    if (b.app_theme !== undefined) {
+      const APP_THEME_IDS = ['midnight_neon', 'royal_gold', 'emerald', 'sunset_red', 'pink_candy', 'ocean_cyan', 'violet_royal'];
+      if (!APP_THEME_IDS.includes(b.app_theme)) throw fail(400, `app_theme must be one of: ${APP_THEME_IDS.join(', ')}`);
+      await setSetting(client, 'app_theme', String(b.app_theme), req.user.id);
+    }
+    // Adsterra ads: master switch + per-page banner codes + Direct Links +
+    // sponsored break. The codes are the owner's public ad snippets (they
+    // render on users' phones by design); validation only guards shape:
+    // codes are capped at 20000 chars and every URL must be http(s) when
+    // non-empty. Titles are plain TEXT_SETTINGS above.
+    if (b.ads_enabled !== undefined) {
+      const v = b.ads_enabled;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'ads_enabled must be a boolean');
+      await setSetting(client, 'ads_enabled', v === true || v === 'true', req.user.id);
+    }
+    for (const key of ['ad_banner_home_code', 'ad_banner_tasks_code', 'ad_banner_wallet_code', 'ad_banner_profile_code']) {
+      if (b[key] !== undefined) {
+        const v = String(b[key]);
+        if (v.length > 20000) throw fail(400, `${key} is too long (max 20000 characters)`);
+        await setSetting(client, key, v, req.user.id);
+      }
+    }
+    for (const key of ['ad_direct_1_url', 'ad_direct_2_url', 'ad_direct_3_url', 'ad_break_url']) {
+      if (b[key] !== undefined) {
+        const v = String(b[key]).trim();
+        if (v !== '' && !/^https?:\/\//i.test(v)) throw fail(400, `${key} must start with http:// or https://`);
+        await setSetting(client, key, v, req.user.id);
+      }
+    }
+    if (b.ad_break_enabled !== undefined) {
+      const v = b.ad_break_enabled;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'ad_break_enabled must be a boolean');
+      await setSetting(client, 'ad_break_enabled', v === true || v === 'true', req.user.id);
+    }
+    if (b.ad_break_max_per_day !== undefined) {
+      const n = Number(b.ad_break_max_per_day);
+      if (!Number.isInteger(n) || n < 0 || n > 10) throw fail(400, 'ad_break_max_per_day must be an integer between 0 and 10');
+      await setSetting(client, 'ad_break_max_per_day', n, req.user.id);
+    }
+    // Telegram join gate on/off (channel/bot names are TEXT_SETTINGS above).
+    if (b.telegram_gate_enabled !== undefined) {
+      const v = b.telegram_gate_enabled;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'telegram_gate_enabled must be a boolean');
+      await setSetting(client, 'telegram_gate_enabled', v === true || v === 'true', req.user.id);
     }
     // Home screen layout: an array of {id, visible} (or its JSON string).
     // Normalized before storing — unknown ids dropped, duplicates removed,

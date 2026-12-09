@@ -78,12 +78,20 @@ function userView(u) {
     // caller joined the profile row (GET/PUT /auth/me, login). NULL/absent
     // everywhere else (e.g. admin lists) so list payloads stay small.
     avatar_data: u.avatar_data ?? null,
+    // Telegram join gate state: linked = the user /start-ed the bot with
+    // their personal code; joined = the server verified channel membership
+    // (telegram_joined_at set only by POST /telegram/verify). The raw
+    // Telegram user id itself is never exposed.
+    telegram_linked: Boolean(u.telegram_user_id),
+    telegram_joined: Boolean(u.telegram_joined_at),
     // camelCase aliases: the Flutter app's AppUser.fromJson parses these keys.
     name: u.full_name, email: u.gmail, whatsapp: u.whatsapp_number,
     referralCode: u.referral_code, verified: u.is_verified === true,
     createdAt: u.created_at,
     userNo: u.user_no ?? null,
     avatarData: u.avatar_data ?? null,
+    telegramLinked: Boolean(u.telegram_user_id),
+    telegramJoined: Boolean(u.telegram_joined_at),
   };
 }
 function asyncRoute(fn) {

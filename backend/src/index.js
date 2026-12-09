@@ -7,7 +7,8 @@ const config = require('./config');
 const app = express();
 app.set('trust proxy', 1);
 app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+// 2mb: banner images are base64 JPEG up to 800 KB decoded (~1.1 MB encoded).
+app.use(express.json({ limit: '2mb' }));
 
 app.use(rateLimit({ windowMs: 15 * 60 * 1000, max: 300, standardHeaders: true, legacyHeaders: false }));
 const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeaders: true, legacyHeaders: false });
@@ -23,9 +24,15 @@ app.use('/api/rewards', require('./routes/rewards'));
 app.use('/api/withdrawals', require('./routes/withdrawals'));
 app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/support', require('./routes/support'));
+app.use('/api/telegram', require('./routes/telegram'));
+app.use('/api/banners', require('./routes/banners'));
 // Admin support inbox — mounted before /api/admin so its specific prefix
 // wins; the router applies requireAdmin itself.
 app.use('/api/admin/support', require('./routes/support').adminRouter);
+// Admin banners — same pattern as admin support.
+app.use('/api/admin/banners', require('./routes/banners').adminRouter);
+// Telegram gate admin (webhook setup) — same pattern as admin support.
+app.use('/api/admin/telegram', require('./routes/telegram').adminRouter);
 app.use('/api/admin', require('./routes/admin'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));

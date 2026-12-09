@@ -7,6 +7,12 @@ const { normalizeHomeLayout, DEFAULT_HOME_LAYOUT } = require('../home-layout');
 
 const router = express.Router();
 
+// The app ships with seven built-in designs; the owner picks one in the
+// Admin Panel and it is served to every app as `appTheme` (no app update
+// needed to switch). Keep this list in sync with AppPalettes in the app.
+const APP_THEME_IDS = ['midnight_neon', 'royal_gold', 'emerald', 'sunset_red', 'pink_candy', 'ocean_cyan', 'violet_royal'];
+const DEFAULT_APP_THEME = 'midnight_neon';
+
 // ---------------------------------------------------------------------------
 // GET /api/settings — public (any logged-in user) app settings.
 //
@@ -19,7 +25,12 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
   const [minWithdrawPaisa, welcomePaisa, referralPaisa, minRefs, dailyPaisa,
     homeBanner, notice, supportWhatsapp, supportTelegram, comingSoon,
     activeCategory, latestVersionCode, latestVersionName, updateUrl,
-    updateMessage, forceUpdate, homeLayoutRaw] = await Promise.all([
+    updateMessage, forceUpdate, homeLayoutRaw,
+    telegramGateEnabled, telegramChannelUrl, appThemeRaw,
+    adsEnabled, adBannerHome, adBannerTasks, adBannerWallet, adBannerProfile,
+    adDirect1Title, adDirect1Url, adDirect2Title, adDirect2Url,
+    adDirect3Title, adDirect3Url,
+    adBreakEnabled, adBreakUrl, adBreakMaxPerDay] = await Promise.all([
     getSetting(null, 'min_withdraw_paisa', 20000),
     getSetting(null, 'welcome_bonus_paisa', 5000),
     getSetting(null, 'referral_bonus_paisa', 2000),
@@ -42,7 +53,41 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     // Home screen layout (section order + visibility) set from the Admin
     // Panel; normalized below so the app always gets a complete, valid list.
     getSetting(null, 'home_layout', DEFAULT_HOME_LAYOUT),
+    // Telegram channel-join gate: only the on/off flag and the public
+    // channel link are user-safe. The bot token, chat id and webhook
+    // secret must NEVER be added here.
+    getSetting(null, 'telegram_gate_enabled', true),
+    getSetting(null, 'telegram_channel_url', 'https://t.me/dataentrywork640'),
+    // Active app design (theme id). Admin-editable; unknown values fall
+    // back to the default design so the app always gets a valid id.
+    getSetting(null, 'app_theme', DEFAULT_APP_THEME),
+    // Adsterra ads (owner pastes his codes/links in the Admin Panel). The
+    // codes are the owner's PUBLIC ad snippets — they are meant to be
+    // rendered on users' phones, so serving them here is by design; they
+    // are not secrets. The app decides what to render (master switch etc.).
+    getSetting(null, 'ads_enabled', false),
+    getSetting(null, 'ad_banner_home_code', ''),
+    getSetting(null, 'ad_banner_tasks_code', ''),
+    getSetting(null, 'ad_banner_wallet_code', ''),
+    getSetting(null, 'ad_banner_profile_code', ''),
+    getSetting(null, 'ad_direct_1_title', ''),
+    getSetting(null, 'ad_direct_1_url', ''),
+    getSetting(null, 'ad_direct_2_title', ''),
+    getSetting(null, 'ad_direct_2_url', ''),
+    getSetting(null, 'ad_direct_3_title', ''),
+    getSetting(null, 'ad_direct_3_url', ''),
+    getSetting(null, 'ad_break_enabled', false),
+    getSetting(null, 'ad_break_url', ''),
+    getSetting(null, 'ad_break_max_per_day', 1),
   ]);
+  // Direct Links become sponsored cards on Home; only entries with a real
+  // URL are sent (an empty title falls back to a generic label in the app).
+  const directLinks = [
+    { title: String(adDirect1Title || ''), url: String(adDirect1Url || '') },
+    { title: String(adDirect2Title || ''), url: String(adDirect2Url || '') },
+    { title: String(adDirect3Title || ''), url: String(adDirect3Url || '') },
+  ].filter((l) => l.url.trim() !== '');
+  const breakMax = Number(adBreakMaxPerDay);
   res.json({
     minWithdraw: toTaka(minWithdrawPaisa),
     welcomeBonus: toTaka(welcomePaisa),
@@ -61,6 +106,26 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     updateMessage: String(updateMessage || ''),
     forceUpdate: forceUpdate === true || forceUpdate === 'true',
     homeLayout: normalizeHomeLayout(homeLayoutRaw) || DEFAULT_HOME_LAYOUT,
+    telegramGateEnabled: telegramGateEnabled === true || telegramGateEnabled === 'true',
+    telegramChannelUrl: String(telegramChannelUrl || 'https://t.me/dataentrywork640'),
+    appTheme: APP_THEME_IDS.includes(appThemeRaw) ? appThemeRaw : DEFAULT_APP_THEME,
+    // Ads config exactly as stored; the app applies the master switch and
+    // per-slot emptiness rules. See models/ads_config.dart in the app.
+    ads: {
+      enabled: adsEnabled === true || adsEnabled === 'true',
+      banners: {
+        home: String(adBannerHome || ''),
+        tasks: String(adBannerTasks || ''),
+        wallet: String(adBannerWallet || ''),
+        profile: String(adBannerProfile || ''),
+      },
+      directLinks,
+      breakAd: {
+        enabled: adBreakEnabled === true || adBreakEnabled === 'true',
+        url: String(adBreakUrl || ''),
+        maxPerDay: Number.isFinite(breakMax) ? Math.trunc(breakMax) : 1,
+      },
+    },
   });
 }));
 

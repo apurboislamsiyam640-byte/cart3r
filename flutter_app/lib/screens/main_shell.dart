@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
 import '../services/referral_promo.dart';
+import '../services/sponsored_break.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -30,11 +31,15 @@ class _MainShellState extends State<MainShell> {
     // Launch popups, once per app launch, after the session is restored
     // and the shell is on screen. Priority: the in-app UPDATE popup wins —
     // the referral promo is shown only when no update popup appeared.
+    // The sponsored break comes last and only when NO popup showed on
+    // this launch, so interruptions never stack.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       final updateShown = await UpdateService.maybeShowUpdateDialog(context);
       if (!mounted || updateShown) return;
-      await ReferralPromo.maybeShow(context);
+      final promoShown = await ReferralPromo.maybeShow(context);
+      if (!mounted || promoShown) return;
+      await SponsoredBreak.maybeShow(context, trigger: 'app_open');
     });
   }
 
@@ -60,7 +65,7 @@ class _MainShellState extends State<MainShell> {
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
-          color: const Color(0xFF0A1130).withOpacity(0.96),
+          color: AppColors.navBackground.withOpacity(0.96),
           border: Border(
               top: BorderSide(color: Colors.white.withOpacity(0.10))),
           boxShadow: [

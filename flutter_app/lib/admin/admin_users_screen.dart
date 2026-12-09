@@ -111,6 +111,9 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             if (u.userNo != null) _detailRow('ইউজার আইডি', '#${u.userNo}'),
             _detailRow('Gmail', u.email),
             _detailRow('WhatsApp', u.whatsapp),
+            if (u.createdAt != null)
+              _detailRow('যোগদানের তারিখ',
+                  '${u.createdAt!.day}/${u.createdAt!.month}/${u.createdAt!.year}'),
             _detailRow('রেফারেল কোড', u.referralCode),
             _detailRow('সম্পন্ন টাস্ক', '${u.totalTasks}'),
             _detailRow('মোট আয়', formatTaka(u.totalEarnings)),
@@ -186,6 +189,18 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 ],
               ),
             ),
+            if (!_loading)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('মোট ইউজার: ${_users.length}',
+                      style: const TextStyle(
+                          color: AppColors.textMuted,
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w600)),
+                ),
+              ),
             const SizedBox(height: 6),
             Expanded(
               child: _loading
@@ -229,7 +244,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                                                 FontWeight
                                                                     .w700)),
                                                     Text(
-                                                        'কোড: ${u.referralCode}',
+                                                        '${u.userNo != null ? 'User ID: #${u.userNo} • ' : ''}কোড: ${u.referralCode}',
                                                         style: const TextStyle(
                                                             color: AppColors
                                                                 .textMuted,
@@ -249,7 +264,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                           ),
                                           const SizedBox(height: 8),
                                           Text(
-                                            '${u.email} • ${u.whatsapp}\nটাস্ক: ${u.totalTasks} • মোট আয়: ${formatTaka(u.totalEarnings)}',
+                                            '${u.email} • ${u.whatsapp}\nটাস্ক: ${u.totalTasks} • মোট আয়: ${formatTaka(u.totalEarnings)}'
+                                            '${u.createdAt != null ? '\nযোগদান: ${u.createdAt!.day}/${u.createdAt!.month}/${u.createdAt!.year}' : ''}',
                                             style: const TextStyle(
                                                 color: AppColors.textMuted,
                                                 fontSize: 12.5,

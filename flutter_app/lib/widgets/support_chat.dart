@@ -119,7 +119,7 @@ class SupportComposer extends StatelessWidget {
                 ),
                 focusedBorder: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(22),
-                  borderSide: const BorderSide(color: AppColors.electricBlue),
+                  borderSide: BorderSide(color: AppColors.electricBlue),
                 ),
               ),
             ),
@@ -128,7 +128,7 @@ class SupportComposer extends StatelessWidget {
           Container(
             width: 46,
             height: 46,
-            decoration: const BoxDecoration(
+            decoration: BoxDecoration(
               gradient: AppColors.primaryGradient,
               shape: BoxShape.circle,
             ),

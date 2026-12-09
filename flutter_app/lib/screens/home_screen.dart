@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
 import '../l10n/app_strings.dart';
+import '../models/ads_config.dart';
 import '../models/app_notification.dart';
+import '../models/banner_item.dart';
 import '../models/home_layout.dart';
 import '../models/task_model.dart';
 import '../models/user_model.dart';
@@ -11,8 +14,11 @@ import '../models/wallet_model.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
+import '../widgets/banner_carousel.dart';
 import '../widgets/coming_soon_card.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/fade_slide_in.dart';
 import 'invite_screen.dart';
 import 'notifications_screen.dart';
 import 'settings_screen.dart';
@@ -39,6 +45,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Wallet? _wallet;
   AppSettings _settings = const AppSettings();
   List<AppTask> _tasks = const [];
+  List<BannerItem> _banners = const [];
   bool _loading = true;
   String? _error;
   bool _claimingBonus = false;
@@ -68,10 +75,17 @@ class _HomeScreenState extends State<HomeScreen> {
       } catch (_) {
         // Home still works without the task preview.
       }
+      // Sliding banners (Admin Panel থেকে দেওয়া). Optional: on failure the
+      // static settings banner below is used instead.
+      List<BannerItem> banners = const [];
+      try {
+        banners = await api.banners();
+      } catch (_) {}
       if (mounted) {
         setState(() {
           _wallet = wallet;
           _tasks = tasks;
+          _banners = banners;
           _loading = false;
         });
       }
@@ -116,8 +130,7 @@ class _HomeScreenState extends State<HomeScreen> {
         // ---- Brand header: logo left, bell + avatar right ----
         Row(
           children: [
-            const Cart3rBrand(),
-            const Spacer(),
+            const Expanded(child: Cart3rBrand()),
             Stack(
               clipBehavior: Clip.none,
               children: [
@@ -204,7 +217,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(Icons.campaign,
+                      Icon(Icons.campaign,
                           color: AppColors.electricBlue),
                       const SizedBox(width: 10),
                       Expanded(
@@ -218,29 +231,37 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 14),
               ],
             ),
-      // ---- Admin home banner text (খালি থাকলে দেখাবে না) ----
-      'banner': _settings.homeBannerText.isEmpty
-          ? const SizedBox.shrink()
-          : Column(
+      // ---- Banners: the admin's sliding carousel wins when it has items;
+      // otherwise the static settings banner text (খালি থাকলে দেখাবে না).
+      'banner': _banners.isNotEmpty
+          ? Column(
               children: [
-                GlassCard(
-                  gradient: AppColors.balanceGradient,
-                  child: Row(
-                    children: [
-                      const Icon(Icons.celebration,
-                          color: AppColors.gold, size: 30),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(_settings.homeBannerText,
-                            style: const TextStyle(
-                                fontWeight: FontWeight.w700, height: 1.45)),
-                      ),
-                    ],
-                  ),
-                ),
+                BannerCarousel(banners: _banners),
                 const SizedBox(height: 14),
               ],
-            ),
+            )
+          : _settings.homeBannerText.isEmpty
+              ? const SizedBox.shrink()
+              : Column(
+                  children: [
+                    GlassCard(
+                      gradient: AppColors.balanceGradient,
+                      child: Row(
+                        children: [
+                          const Icon(Icons.celebration,
+                              color: AppColors.gold, size: 30),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(_settings.homeBannerText,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w700, height: 1.45)),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+                ),
       // ---- Balance card (sample style) ----
       'balance': GlassCard(
         gradient: AppColors.balanceGradient,
@@ -268,7 +289,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 const SizedBox(height: 8),
                 TweenAnimationBuilder<double>(
                   tween: Tween(end: _wallet?.totalBalance ?? 0),
-                  duration: const Duration(milliseconds: 700),
+                  duration: const Duration(milliseconds: 800),
+                  curve: Curves.easeOut,
                   builder: (context, value, _) => Text(
                     formatTaka(value),
                     style: const TextStyle(
@@ -370,7 +392,7 @@ class _HomeScreenState extends State<HomeScreen> {
                           ],
                         ),
                       ),
-                      const Icon(Icons.card_giftcard,
+                      Icon(Icons.card_giftcard,
                           color: AppColors.purpleBright, size: 30),
                     ],
                   ),
@@ -394,17 +416,13 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               Expanded(
                 child: GlassCard(
-                  gradient: const LinearGradient(
-                    colors: [Color(0xFF1D4ED8), Color(0xFF7C3AED)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
+                  gradient: AppColors.balanceGradient,
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const TasksScreen(standalone: true))),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const IconTile(
+                      IconTile(
                         icon: Icons.edit_note,
                         color: AppColors.electricBlue,
                         size: 50,
@@ -439,7 +457,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const IconTile(
+                      IconTile(
                         icon: Icons.card_giftcard,
                         color: AppColors.purpleBright,
                         size: 50,
@@ -528,7 +546,7 @@ class _HomeScreenState extends State<HomeScreen> {
                     Text(lang.t('আজকের অগ্রগতি', "Today's Progress"),
                         style: const TextStyle(fontWeight: FontWeight.w700)),
                     Text('${(progress * 100).round()}%',
-                        style: const TextStyle(
+                        style: TextStyle(
                             color: AppColors.electricBlue,
                             fontWeight: FontWeight.w700)),
                   ],
@@ -556,11 +574,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
       // ---- Invite banner (sample style, white pill button) ----
       'invite': GlassCard(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF6D28D9), Color(0xFF1D4ED8)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: AppColors.balanceGradient,
         onTap: () => Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const InviteScreen())),
         child: Row(
@@ -610,6 +624,30 @@ class _HomeScreenState extends State<HomeScreen> {
     };
   }
 
+  /// Sponsored offers section: the owner's Direct Links as clearly-labeled
+  /// cards (Admin Panel → বিজ্ঞাপন (Ads)). Shown only when ads are enabled
+  /// and at least one link is set.
+  Widget _buildSponsoredSection(LanguageController lang) {
+    final links = _settings.ads.directLinks;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SectionHeader(title: lang.t('স্পনসরড অফার', 'Sponsored Offers')),
+        const SizedBox(height: 10),
+        SizedBox(
+          height: 118,
+          child: ListView.separated(
+            scrollDirection: Axis.horizontal,
+            itemCount: links.length,
+            separatorBuilder: (_, __) => const SizedBox(width: 12),
+            itemBuilder: (context, i) => _SponsoredCard(link: links[i]),
+          ),
+        ),
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageController>();
@@ -655,10 +693,112 @@ class _HomeScreenState extends State<HomeScreen> {
             ] else ...[
               // Content sections in the owner's saved order; hidden ones
               // are skipped. resolve() falls back to the factory layout
-              // when the server sent nothing usable.
-              for (final section in HomeLayout.resolve(_settings.homeLayout))
-                if (section.visible) sectionWidgets[section.id]!,
+              // when the server sent nothing usable. Each section fades /
+              // slides in once, staggered by its position (the key keeps
+              // the animation state across rebuilds and reorders).
+              for (final (index, section) in HomeLayout.resolve(
+                      _settings.homeLayout)
+                  .indexed)
+                if (section.visible)
+                  FadeSlideIn(
+                    key: ValueKey('home-section-${section.id}'),
+                    delay: Duration(milliseconds: 60 * index),
+                    child: sectionWidgets[section.id]!,
+                  ),
+              // ---- Sponsored offers (Direct Links, Admin Panel → Ads) ----
+              // Clearly-labeled cards; tapping one is the user's own
+              // choice and opens the link in the external browser.
+              if (_settings.ads.enabled &&
+                  _settings.ads.directLinks.isNotEmpty) ...[
+                const SizedBox(height: 6),
+                _buildSponsoredSection(lang),
+              ],
+              // ---- Home banner ad (Admin Panel → Ads), very bottom ----
+              if (_settings.ads.enabled &&
+                  _settings.ads.bannerFor('home').trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                AdBannerWidget(code: _settings.ads.bannerFor('home')),
+              ],
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// One sponsored offer card (a Direct Link). The "বিজ্ঞাপন" tag makes the
+/// advertising nature explicit BEFORE the tap; tapping opens the link in
+/// the external browser — the user's voluntary choice.
+class _SponsoredCard extends StatelessWidget {
+  final AdDirectLink link;
+  const _SponsoredCard({required this.link});
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
+    final title = link.title.trim().isNotEmpty
+        ? link.title.trim()
+        : lang.t('বিশেষ অফার', 'Special Offer');
+    return SizedBox(
+      width: 218,
+      child: GlassCard(
+        padding: const EdgeInsets.all(14),
+        onTap: () {
+          final uri = Uri.tryParse(link.url.trim());
+          if (uri != null) {
+            launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const IconTile(
+                  icon: Icons.campaign,
+                  color: AppColors.orange,
+                  size: 38,
+                  iconSize: 20,
+                ),
+                const Spacer(),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.10),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: Colors.white.withOpacity(0.22)),
+                  ),
+                  child: Text(lang.t('বিজ্ঞাপন', 'Ad'),
+                      style: const TextStyle(
+                          fontSize: 10, color: AppColors.textMuted)),
+                ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Expanded(
+              child: Text(
+                title,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style:
+                    const TextStyle(fontWeight: FontWeight.w700, height: 1.3),
+              ),
+            ),
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(lang.t('দেখুন', 'View'),
+                    style: TextStyle(
+                        color: AppColors.electricBlue,
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w700)),
+                const SizedBox(width: 4),
+                Icon(Icons.open_in_new,
+                    size: 13, color: AppColors.electricBlue),
+              ],
+            ),
           ],
         ),
       ),

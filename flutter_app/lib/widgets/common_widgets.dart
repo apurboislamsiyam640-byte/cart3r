@@ -18,8 +18,12 @@ class GradientScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
+    // AnimatedContainer so a design (theme) switch cross-fades the whole
+    // background over ~600ms instead of snapping to the new colors.
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 600),
+      curve: Curves.easeInOut,
+      decoration: BoxDecoration(gradient: AppColors.backgroundGradient),
       child: Stack(
         children: [
           // Neon glow accents (pure decoration, like the sample artwork).
@@ -53,7 +57,9 @@ class _Glow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return IgnorePointer(
-      child: Container(
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 600),
+        curve: Curves.easeInOut,
         width: size,
         height: size,
         decoration: BoxDecoration(
@@ -188,11 +194,11 @@ class SectionHeader extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(actionLabel!,
-                      style: const TextStyle(
+                      style: TextStyle(
                           color: AppColors.electricBlue,
                           fontSize: 13,
                           fontWeight: FontWeight.w600)),
-                  const Icon(Icons.chevron_right,
+                  Icon(Icons.chevron_right,
                       size: 16, color: AppColors.electricBlue),
                 ],
               ),
@@ -203,8 +209,10 @@ class SectionHeader extends StatelessWidget {
   }
 }
 
-/// Primary call-to-action button with the blue→purple neon gradient.
-class GradientButton extends StatelessWidget {
+/// Primary call-to-action button with the theme's neon gradient.
+/// Scales down slightly (0.97) while pressed, so every main button in
+/// the app gets the same tactile press feedback from this one place.
+class GradientButton extends StatefulWidget {
   final String label;
   final VoidCallback? onPressed;
   final IconData? icon;
@@ -219,69 +227,97 @@ class GradientButton extends StatelessWidget {
   });
 
   @override
+  State<GradientButton> createState() => _GradientButtonState();
+}
+
+class _GradientButtonState extends State<GradientButton> {
+  bool _pressed = false;
+
+  void _setPressed(bool value) {
+    if (mounted && _pressed != value) setState(() => _pressed = value);
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      height: 52,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: onPressed == null
-              ? null
-              : AppColors.primaryGradient,
-          color: onPressed == null ? Colors.white.withOpacity(0.12) : null,
-          borderRadius: BorderRadius.circular(16),
-          boxShadow: onPressed == null
-              ? null
-              : [
-                  BoxShadow(
-                    color: AppColors.purple.withOpacity(0.45),
-                    blurRadius: 16,
-                    offset: const Offset(0, 6),
-                  ),
-                ],
-        ),
-        child: ElevatedButton(
-          onPressed: loading ? null : onPressed,
-          style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.transparent,
-            shadowColor: Colors.transparent,
-            shape:
-                RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-          child: loading
-              ? const SizedBox(
-                  width: 22,
-                  height: 22,
-                  child: CircularProgressIndicator(
-                      strokeWidth: 2.4, color: Colors.white),
-                )
-              : Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(label,
-                        style: const TextStyle(
-                            fontSize: 16, fontWeight: FontWeight.w700)),
-                    if (icon != null) ...[
-                      const SizedBox(width: 8),
-                      Icon(icon, size: 19),
+    final onPressed = widget.onPressed;
+    final loading = widget.loading;
+    // A Listener (not a gesture recognizer) observes the touch without
+    // competing with the ElevatedButton's own tap handling.
+    return Listener(
+      onPointerDown: (_) => _setPressed(true),
+      onPointerUp: (_) => _setPressed(false),
+      onPointerCancel: (_) => _setPressed(false),
+      child: AnimatedScale(
+        scale: _pressed && onPressed != null && !loading ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: SizedBox(
+          width: double.infinity,
+          height: 52,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: onPressed == null ? null : AppColors.primaryGradient,
+              color: onPressed == null ? Colors.white.withOpacity(0.12) : null,
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: onPressed == null
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: AppColors.purple.withOpacity(0.45),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
                     ],
-                  ],
-                ),
+            ),
+            child: ElevatedButton(
+              onPressed: loading ? null : onPressed,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.transparent,
+                shadowColor: Colors.transparent,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16)),
+              ),
+              child: loading
+                  ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2.4, color: Colors.white),
+                    )
+                  : Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text(widget.label,
+                            style: const TextStyle(
+                                fontSize: 16, fontWeight: FontWeight.w700)),
+                        if (widget.icon != null) ...[
+                          const SizedBox(width: 8),
+                          Icon(widget.icon, size: 19),
+                        ],
+                      ],
+                    ),
+            ),
+          ),
         ),
       ),
     );
   }
 }
 
-/// The CART3R wordmark exactly as in the samples: white "CART", a
-/// blue→purple gradient "3", white "R".
+/// The app-name wordmark: white "Data entry" followed by a blue→purple
+/// gradient "Homework" (mirroring the old brand styling). Set [twoLines]
+/// for the big centered logo lockup so the longer name stacks nicely;
+/// otherwise it renders on one line and callers wrap it in a FittedBox
+/// to scale down in narrow headers.
 class Cart3rWordmark extends StatelessWidget {
   final double fontSize;
-  const Cart3rWordmark({super.key, this.fontSize = 30});
+  final bool twoLines;
+  const Cart3rWordmark({super.key, this.fontSize = 30, this.twoLines = false});
 
   @override
   Widget build(BuildContext context) {
     return RichText(
+      textAlign: twoLines ? TextAlign.center : TextAlign.start,
       text: TextSpan(
         style: TextStyle(
           fontSize: fontSize,
@@ -289,7 +325,9 @@ class Cart3rWordmark extends StatelessWidget {
           letterSpacing: 0.5,
         ),
         children: [
-          const TextSpan(text: 'CART', style: TextStyle(color: Colors.white)),
+          TextSpan(
+              text: twoLines ? 'Data entry\n' : 'Data entry ',
+              style: const TextStyle(color: Colors.white)),
           WidgetSpan(
             alignment: PlaceholderAlignment.baseline,
             baseline: TextBaseline.alphabetic,
@@ -297,7 +335,7 @@ class Cart3rWordmark extends StatelessWidget {
               shaderCallback: (rect) =>
                   AppColors.primaryGradient.createShader(rect),
               child: Text(
-                '3',
+                'Homework',
                 style: TextStyle(
                   fontSize: fontSize,
                   fontWeight: FontWeight.w900,
@@ -307,7 +345,6 @@ class Cart3rWordmark extends StatelessWidget {
               ),
             ),
           ),
-          const TextSpan(text: 'R', style: TextStyle(color: Colors.white)),
         ],
       ),
     );
@@ -376,7 +413,13 @@ class Cart3rLogo extends StatelessWidget {
       children: [
         CrownCMark(size: size),
         SizedBox(height: size * 0.10),
-        Cart3rWordmark(fontSize: size * 0.40),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Cart3rWordmark(fontSize: size * 0.36, twoLines: true),
+          ),
+        ),
         const SizedBox(height: 6),
         const Text(
           'DATA ENTRY & EARNING APP',
@@ -393,7 +436,9 @@ class Cart3rLogo extends StatelessWidget {
 }
 
 /// Compact horizontal brand for screen headers (Home / Admin), matching the
-/// samples: small crown-C mark followed by the CART3R wordmark.
+/// samples: small crown-C mark followed by the app-name wordmark. The
+/// wordmark scales down to fit the width left over by the other header
+/// actions, so the longer name never overflows.
 class Cart3rBrand extends StatelessWidget {
   final double markSize;
   final double fontSize;
@@ -413,18 +458,24 @@ class Cart3rBrand extends StatelessWidget {
       children: [
         CrownCMark(size: markSize),
         const SizedBox(width: 8),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Cart3rWordmark(fontSize: fontSize),
-            if (subtitle != null)
-              Text(subtitle!,
-                  style: const TextStyle(
-                      color: AppColors.electricBlue,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w600)),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Cart3rWordmark(fontSize: fontSize),
+              ),
+              if (subtitle != null)
+                Text(subtitle!,
+                    style: TextStyle(
+                        color: AppColors.electricBlue,
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600)),
+            ],
+          ),
         ),
       ],
     );

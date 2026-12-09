@@ -1,3 +1,4 @@
+import 'ads_config.dart';
 import 'home_layout.dart';
 
 class AppNotification {
@@ -93,6 +94,23 @@ class AppSettings {
   /// order with every section visible (see HomeLayout.resolve).
   final List<HomeSectionSetting> homeLayout;
 
+  /// Telegram channel-join gate (admin-editable, served by GET /settings).
+  /// When enabled, non-admin users must join the channel and pass the
+  /// server-side verification before they can enter the app.
+  final bool telegramGateEnabled;
+  final String telegramChannelUrl;
+
+  /// Active design/theme id (one of the seven built-in designs, see
+  /// theme/app_theme.dart AppPalettes). Chosen by the owner in the Admin
+  /// Panel and served by GET /settings; applied via ThemeController
+  /// whenever settings are fetched, so switching needs no app update.
+  final String appTheme;
+
+  /// Adsterra ads config (master switch, per-slot banner codes, sponsored
+  /// Direct Link cards, sponsored break), served by GET /settings under
+  /// `ads` and edited in the Admin Panel. See models/ads_config.dart.
+  final AdsConfig ads;
+
   const AppSettings({
     this.minWithdraw = 200,
     this.welcomeBonus = 50,
@@ -111,6 +129,10 @@ class AppSettings {
     this.updateMessage = 'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।',
     this.forceUpdate = false,
     this.homeLayout = const [],
+    this.telegramGateEnabled = true,
+    this.telegramChannelUrl = 'https://t.me/dataentrywork640',
+    this.appTheme = 'midnight_neon',
+    this.ads = const AdsConfig(),
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -160,6 +182,14 @@ class AppSettings {
           j['forceUpdate']?.toString() == 'true' ||
           j['force_update']?.toString() == 'true',
       homeLayout: HomeLayout.parse(j['homeLayout'] ?? j['home_layout']),
+      telegramGateEnabled: j['telegramGateEnabled'] == true ||
+          j['telegram_gate_enabled'] == true ||
+          j['telegramGateEnabled']?.toString() == 'true' ||
+          j['telegram_gate_enabled']?.toString() == 'true',
+      telegramChannelUrl: text('telegramChannelUrl', 'telegram_channel_url',
+          'https://t.me/dataentrywork640'),
+      appTheme: text('appTheme', 'app_theme', 'midnight_neon'),
+      ads: AdsConfig.fromJson(j['ads']),
     );
   }
 }

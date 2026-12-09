@@ -164,10 +164,10 @@ class _ConversationTile extends StatelessWidget {
                         Container(
                           padding: const EdgeInsets.symmetric(
                               horizontal: 7, vertical: 2),
-                          decoration: const BoxDecoration(
+                          decoration: BoxDecoration(
                             gradient: AppColors.primaryGradient,
                             borderRadius:
-                                BorderRadius.all(Radius.circular(999)),
+                                const BorderRadius.all(Radius.circular(999)),
                           ),
                           child: Text('${c.unreadCount}',
                               style: const TextStyle(

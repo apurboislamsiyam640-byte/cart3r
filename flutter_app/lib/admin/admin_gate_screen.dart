@@ -91,7 +91,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
             mainAxisAlignment: MainAxisAlignment.center,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Icon(Icons.lock,
+              Icon(Icons.lock,
                   size: 62, color: AppColors.purpleBright),
               const SizedBox(height: 16),
               Text(lang.t('Admin Panel লক করা আছে', 'The Admin Panel is locked'),

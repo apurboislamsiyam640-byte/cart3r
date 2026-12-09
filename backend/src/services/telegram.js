@@ -1,5 +1,6 @@
 'use strict';
-const { pool, getSetting } = require('../db');
+const crypto = require('crypto');
+const { pool, getSetting, setSetting } = require('../db');
 const config = require('../config');
 
 /**
@@ -35,6 +36,51 @@ async function notifyAdmin(text) {
   }
 }
 
+/**
+ * Generic Telegram Bot API caller. Uses the SAME token source as the admin
+ * alerts (env var first, then the server-side app_settings value). Returns
+ * Telegram's `result` on success; on failure throws an Error whose
+ * `telegramDescription` carries Telegram's own error description so callers
+ * can branch on it (e.g. "chat not found" -> the bot is not in the channel).
+ * The token is only ever placed in the request URL to api.telegram.org —
+ * it is never logged and never returned to any client.
+ */
+async function apiCall(method, params = {}) {
+  const { token } = await getTelegramConfig();
+  if (!token) {
+    const err = new Error('Telegram bot token is not configured');
+    err.telegramDescription = 'bot_not_configured';
+    throw err;
+  }
+  const res = await fetch(`https://api.telegram.org/bot${token}/${method}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  const data = await res.json().catch(() => null);
+  if (!data || data.ok !== true) {
+    const description = (data && data.description) || `Telegram API error (HTTP ${res.status})`;
+    const err = new Error(description);
+    err.telegramDescription = description;
+    throw err;
+  }
+  return data.result;
+}
+
+/**
+ * The webhook secret Telegram sends back in the
+ * X-Telegram-Bot-Api-Secret-Token header. Stored in app_settings (server
+ * only, masked in every API response); generated once on first use.
+ */
+async function getWebhookSecret() {
+  let secret = await getSetting(null, 'telegram_webhook_secret', '');
+  if (!secret) {
+    secret = crypto.randomBytes(24).toString('hex');
+    await setSetting(null, 'telegram_webhook_secret', secret, null);
+  }
+  return String(secret);
+}
+
 const events = {
   newRegistration: (u) => `🆕 <b>CART3R new registration</b>\nName: ${u.full_name}\nGmail: ${u.gmail}\nWhatsApp: ${u.whatsapp_number}`,
   withdrawRequest: (w) => `💸 <b>Withdraw request</b>\nAmount: ৳${Number(w.amount_paisa) / 100}\nMethod: ${w.method}\nAccount: ${w.account_number}\nRef: ${w.transaction_ref}`,
@@ -43,4 +89,4 @@ const events = {
   referralFlagged: (r) => `🚩 <b>Referral needs review</b>\nReferral: ${r.id}\nReason: same app instance id as an existing account (advisory only).`,
 };
 
-module.exports = { notifyAdmin, events, getTelegramConfig, pool };
+module.exports = { notifyAdmin, events, getTelegramConfig, apiCall, getWebhookSecret, pool };

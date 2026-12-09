@@ -161,7 +161,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   builder: (_) => const AdminGateScreen())),
               child: Row(
                 children: [
-                  const Icon(Icons.admin_panel_settings,
+                  Icon(Icons.admin_panel_settings,
                       color: AppColors.purpleBright, size: 28),
                   const SizedBox(width: 12),
                   Expanded(
@@ -228,7 +228,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const SizedBox(height: 12),
                   Row(
                     children: [
-                      const IconTile(
+                      IconTile(
                         icon: Icons.code,
                         color: AppColors.electricBlue,
                         size: 42,
@@ -419,21 +419,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-const String _privacyBn = '''CART3R আপনার নাম, Gmail ঠিকানা ও WhatsApp নম্বর শুধু অ্যাকাউন্ট তৈরি ও পরিচালনার জন্য ব্যবহার করে।
+const String _privacyBn = '''Data entry Homework আপনার নাম, Gmail ঠিকানা ও WhatsApp নম্বর শুধু অ্যাকাউন্ট তৈরি ও পরিচালনার জন্য ব্যবহার করে।
 
 • আপনার ব্যালেন্স, টাস্ক ও উইথড্রর তথ্য আমাদের সার্ভারে নিরাপদে সংরক্ষিত থাকে।
 • আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না।
 • অ্যাপ কোনো SMS পড়ে না এবং লোকেশন ট্র্যাক করে না।
 • কোনো তথ্য মুছতে চাইলে WhatsApp-এ যোগাযোগ করুন।''';
 
-const String _privacyEn = '''CART3R uses your name, Gmail address and WhatsApp number only to create and manage your account.
+const String _privacyEn = '''Data entry Homework uses your name, Gmail address and WhatsApp number only to create and manage your account.
 
 • Your balance, task and withdrawal records are stored securely on our server.
 • We never sell your information to third parties.
 • The app does not read SMS and does not track your location.
 • To request deletion of your data, contact us on WhatsApp.''';
 
-const String _termsBn = '''CART3R ব্যবহারের শর্তাবলী:
+const String _termsBn = '''Data entry Homework ব্যবহারের শর্তাবলী:
 
 • প্রতিটি টাস্ক সততার সঙ্গে ও নির্দেশনা অনুযায়ী সম্পন্ন করতে হবে।
 • জমা দেওয়া কাজ Admin যাচাই করার পরই ব্যালেন্সে টাকা যোগ হবে।
@@ -441,7 +441,7 @@ const String _termsBn = '''CART3R ব্যবহারের শর্তাব
 • উইথড্রের জন্য ন্যূনতম ব্যালেন্স ও প্রয়োজনীয় রেফারেল শর্ত পূরণ করতে হবে।
 • Admin যেকোনো সময় টাস্কের পুরস্কার ও নিয়ম পরিবর্তন করতে পারেন; পরিবর্তন নোটিফিকেশনে জানিয়ে দেওয়া হবে।''';
 
-const String _termsEn = '''Terms of using CART3R:
+const String _termsEn = '''Terms of using Data entry Homework:
 
 • Complete every task honestly and follow the task instructions.
 • Money is added to your balance only after an admin verifies your submission.

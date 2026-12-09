@@ -5,8 +5,10 @@ import '../l10n/app_strings.dart';
 import '../models/task_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
 import '../widgets/coming_soon_card.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/fade_slide_in.dart';
 import 'task_details_screen.dart';
 
 /// Available Tasks, laid out after the approved design sample: header,
@@ -175,8 +177,21 @@ class _TasksScreenState extends State<TasksScreen> {
                                 ),
                               ),
                             if (featured != null)
-                              _FeaturedTaskCard(task: featured),
-                            for (final task in rest) _TaskTile(task: task),
+                              FadeSlideIn(
+                                key: ValueKey('task-featured-${featured.id}'),
+                                child: _FeaturedTaskCard(task: featured),
+                              ),
+                            // Visible banner ad slot (Admin Panel → Ads):
+                            // below the featured card, above the task list.
+                            // Renders nothing when ads are off/unset.
+                            const AdSlotBanner(slot: 'tasks', topSpacing: 12),
+                            for (final (i, task) in rest.indexed)
+                              FadeSlideIn(
+                                key: ValueKey('task-row-${task.id}'),
+                                delay: Duration(
+                                    milliseconds: 60 * (i + 1).clamp(0, 6)),
+                                child: _TaskTile(task: task),
+                              ),
                             const SizedBox(height: 12),
                             Text(lang.t('অন্যান্য টাস্কের ধরন', 'More Task Types'),
                                 style: const TextStyle(
@@ -208,7 +223,7 @@ class _TasksScreenState extends State<TasksScreen> {
                                   horizontal: 14, vertical: 12),
                               child: Row(
                                 children: [
-                                  const Icon(Icons.shield_outlined,
+                                  Icon(Icons.shield_outlined,
                                       color: AppColors.electricBlue, size: 20),
                                   const SizedBox(width: 10),
                                   Expanded(
@@ -295,7 +310,7 @@ class _FeaturedTaskCard extends StatelessWidget {
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const IconTile(
+                  IconTile(
                     icon: Icons.description,
                     color: AppColors.electricBlue,
                     size: 52,
@@ -427,7 +442,7 @@ class _TaskTile extends StatelessWidget {
             builder: (_) => TaskDetailsScreen(task: task))),
         child: Row(
           children: [
-            const IconTile(
+            IconTile(
               icon: Icons.edit_note,
               color: AppColors.electricBlue,
               size: 48,

@@ -8,7 +8,9 @@ import '../l10n/app_strings.dart';
 import '../models/user_model.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/fade_slide_in.dart';
 import 'edit_profile_screen.dart';
 import 'invite_screen.dart';
 import 'settings_screen.dart';
@@ -35,16 +37,19 @@ class ProfileScreen extends StatelessWidget {
                     const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 18),
-          Center(
-            child: Container(
-              width: 96,
-              height: 96,
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                gradient: AppColors.balanceGradient,
-                border: Border.all(color: AppColors.electricBlue, width: 2),
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 40),
+            child: Center(
+              child: Container(
+                width: 96,
+                height: 96,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: AppColors.balanceGradient,
+                  border: Border.all(color: AppColors.electricBlue, width: 2),
+                ),
+                child: ClipOval(child: _avatarChild(user)),
               ),
-              child: ClipOval(child: _avatarChild(user)),
             ),
           ),
           const SizedBox(height: 12),
@@ -61,7 +66,7 @@ class ProfileScreen extends StatelessWidget {
               children: [
                 Text(
                   '${lang.t('ইউজার আইডি', 'User ID')}: #${user!.userNo}',
-                  style: const TextStyle(
+                  style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w700,
                       color: AppColors.electricBlue),
@@ -98,8 +103,10 @@ class ProfileScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 18),
-          Row(
-            children: [
+          FadeSlideIn(
+            delay: const Duration(milliseconds: 100),
+            child: Row(
+              children: [
               Expanded(
                 child: _StatBox(
                     value: '${user?.totalTasks ?? 0}',
@@ -118,61 +125,65 @@ class ProfileScreen extends StatelessWidget {
                         '${(user?.successRate ?? 0).toStringAsFixed(0)}%',
                     label: lang.t('সাফল্যের হার', 'Success Rate')),
               ),
-            ],
+              ],
+            ),
           ),
           const SizedBox(height: 18),
-          _MenuTile(
+          FadeSlideIn(delay: const Duration(milliseconds: 140), child: _MenuTile(
             icon: Icons.edit_outlined,
             title: lang.t('প্রোফাইল সম্পাদনা', 'Edit Profile'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const EditProfileScreen())),
-          ),
-          _MenuTile(
+          )),
+          FadeSlideIn(delay: const Duration(milliseconds: 190), child: _MenuTile(
             icon: Icons.group_outlined,
             title: lang.t('রেফারেল প্রোগ্রাম', 'Referral Program'),
             onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const InviteScreen())),
-          ),
-          _MenuTile(
+          )),
+          FadeSlideIn(delay: const Duration(milliseconds: 240), child: _MenuTile(
             icon: Icons.account_balance_wallet_outlined,
             title: lang.t('আমার আয় ও ওয়ালেট', 'My Earnings & Wallet'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const WalletScreen(standalone: true))),
-          ),
-          _MenuTile(
+          )),
+          FadeSlideIn(delay: const Duration(milliseconds: 290), child: _MenuTile(
             icon: Icons.card_giftcard_outlined,
             title: lang.t('ডেইলি বোনাস', 'Daily Bonus'),
             onTap: () => showMessage(
                 context,
                 lang.t('ডেইলি বোনাস হোম স্ক্রিন থেকে সংগ্রহ করা যাবে।',
                     'You can claim the daily bonus from the Home screen.')),
-          ),
-          _MenuTile(
+          )),
+          FadeSlideIn(delay: const Duration(milliseconds: 340), child: _MenuTile(
             icon: Icons.help_outline,
             title: lang.t('সাহায্য ও সাপোর্ট', 'Help & Support'),
             onTap: () => showMessage(
                 context,
                 lang.t('সাহায্য পেতে সেটিংসের হেল্প সেন্টার দেখুন।',
                     'Please see the Help Center in Settings for support.')),
-          ),
-          _MenuTile(
+          )),
+          FadeSlideIn(delay: const Duration(milliseconds: 390), child: _MenuTile(
             icon: Icons.info_outline,
-            title: lang.t('CART3R সম্পর্কে', 'About CART3R'),
+            title: lang.t('Data entry Homework সম্পর্কে', 'About Data entry Homework'),
             onTap: () => showAboutDialog(
               context: context,
-              applicationName: 'CART3R',
+              applicationName: 'Data entry Homework',
               applicationVersion: '1.0.0',
               children: const [
-                Text('CART3R — Data Entry & Earning Platform'),
+                Text('Data entry Homework — Data Entry & Earning Platform'),
               ],
             ),
-          ),
-          _MenuTile(
+          )),
+          FadeSlideIn(delay: const Duration(milliseconds: 440), child: _MenuTile(
             icon: Icons.settings_outlined,
             title: lang.t('সেটিংস', 'Settings'),
             onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SettingsScreen())),
-          ),
+          )),
+          // Visible banner ad slot (Admin Panel → Ads) at the very bottom
+          // of the profile. Renders nothing when ads are off/unset.
+          const AdSlotBanner(slot: 'profile', topSpacing: 4),
         ],
       ),
     );

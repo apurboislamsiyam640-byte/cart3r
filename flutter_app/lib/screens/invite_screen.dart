@@ -115,7 +115,7 @@ class _InviteScreenState extends State<InviteScreen> {
                                   letterSpacing: 1.2)),
                         ),
                         IconButton(
-                          icon: const Icon(Icons.copy,
+                          icon: Icon(Icons.copy,
                               color: AppColors.electricBlue),
                           onPressed: () async {
                             await Clipboard.setData(
@@ -141,9 +141,9 @@ class _InviteScreenState extends State<InviteScreen> {
                     icon: Icons.share,
                     onPressed: () => Share.share(
                       lang.t(
-                          'CART3R-এ যোগ দিন! ডাটা এন্ট্রি টাস্ক সম্পন্ন করে আয় করুন। আমার রেফারেল লিংক: $_link',
-                          'Join CART3R and earn by completing data entry tasks. My referral link: $_link'),
-                      subject: 'CART3R Invite',
+                          'Data entry Homework-এ যোগ দিন! ডাটা এন্ট্রি টাস্ক সম্পন্ন করে আয় করুন। আমার রেফারেল লিংক: $_link',
+                          'Join Data entry Homework and earn by completing data entry tasks. My referral link: $_link'),
+                      subject: 'Data entry Homework Invite',
                     ),
                   ),
                   const SizedBox(height: 22),
@@ -157,7 +157,7 @@ class _InviteScreenState extends State<InviteScreen> {
                         child: GlassCard(
                           child: Column(
                             children: [
-                              const Icon(Icons.group,
+                              Icon(Icons.group,
                                   color: AppColors.electricBlue),
                               const SizedBox(height: 8),
                               Text('${_info?.totalReferrals ?? 0}',

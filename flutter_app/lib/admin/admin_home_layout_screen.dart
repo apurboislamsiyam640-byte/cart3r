@@ -105,7 +105,7 @@ class _AdminHomeLayoutScreenState extends State<AdminHomeLayoutScreen> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          const Icon(Icons.info_outline,
+                          Icon(Icons.info_outline,
                               color: AppColors.electricBlue),
                           const SizedBox(width: 10),
                           Expanded(

@@ -2,8 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'l10n/app_strings.dart';
-import 'screens/main_shell.dart';
 import 'screens/splash_screen.dart';
+import 'screens/telegram_gate_screen.dart';
 import 'services/api_service.dart';
 import 'services/auth_provider.dart';
 import 'theme/app_theme.dart';
@@ -23,23 +23,36 @@ class Cart3rApp extends StatelessWidget {
         Provider<ApiService>(create: (_) => ApiService()),
         ChangeNotifierProvider<LanguageController>(
             create: (_) => LanguageController()),
+        // The active design (theme). A singleton so AppColors can read it
+        // without a BuildContext; provided here for widgets that want to
+        // watch/apply it (e.g. the Admin Panel theme picker).
+        ChangeNotifierProvider<ThemeController>.value(
+            value: ThemeController.instance),
         ChangeNotifierProvider<AuthProvider>(
           create: (ctx) =>
               AuthProvider(ctx.read<ApiService>())..restoreSession(),
         ),
       ],
-      child: MaterialApp(
-        title: 'CART3R',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.dark,
-        home: const _Root(),
+      // Rebuild the whole app when the design changes so every screen
+      // re-reads its colors from the new palette at once; the scaffold
+      // background cross-fades via GradientScaffold's AnimatedContainer.
+      child: AnimatedBuilder(
+        animation: ThemeController.instance,
+        builder: (context, _) => MaterialApp(
+          title: 'Data entry Homework',
+          debugShowCheckedModeBanner: false,
+          theme: AppTheme.dark,
+          home: const _Root(),
+        ),
       ),
     );
   }
 }
 
 /// Decides the first screen: splash while the saved session is restored,
-/// then the main shell if logged in, otherwise the Get Started flow.
+/// then the Telegram join gate (which hands over to the main shell once
+/// the user passes, or immediately for admins / when the gate is off),
+/// otherwise the Get Started flow.
 class _Root extends StatelessWidget {
   const _Root();
 
@@ -47,7 +60,10 @@ class _Root extends StatelessWidget {
   Widget build(BuildContext context) {
     final auth = context.watch<AuthProvider>();
     if (auth.isRestoring) return const SplashScreen();
-    if (auth.isLoggedIn) return const MainShell();
+    if (auth.isLoggedIn) {
+      // Keyed by user so a different account re-runs the gate check.
+      return TelegramGate(key: ValueKey(auth.user!.id));
+    }
     return const SplashScreen(showGetStarted: true);
   }
 }

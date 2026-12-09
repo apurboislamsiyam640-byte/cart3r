@@ -15,9 +15,19 @@ class AppUser {
   final String role; // "user" | "admin" — assigned by the server only
   final String status; // "active" | "suspended"
   final bool verified; // stays false: no OTP verification is performed
+
+  /// Telegram join gate state, decided by the server only: [telegramLinked]
+  /// = the user started the bot with their personal code; [telegramJoined]
+  /// = the server verified channel membership via the Telegram Bot API.
+  final bool telegramLinked;
+  final bool telegramJoined;
   final int totalTasks;
   final double totalEarnings;
   final double successRate;
+
+  /// Registration time (server `created_at`). Used by the admin user list
+  /// to show the joined date; null for payloads that don't carry it.
+  final DateTime? createdAt;
 
   const AppUser({
     required this.id,
@@ -30,9 +40,12 @@ class AppUser {
     this.role = 'user',
     this.status = 'active',
     this.verified = false,
+    this.telegramLinked = false,
+    this.telegramJoined = false,
     this.totalTasks = 0,
     this.totalEarnings = 0,
     this.successRate = 0,
+    this.createdAt,
   });
 
   bool get isAdmin => role == 'admin';
@@ -55,9 +68,15 @@ class AppUser {
       role: json['role']?.toString() ?? 'user',
       status: json['status']?.toString() ?? 'active',
       verified: json['verified'] == true,
+      telegramLinked:
+          json['telegramLinked'] == true || json['telegram_linked'] == true,
+      telegramJoined:
+          json['telegramJoined'] == true || json['telegram_joined'] == true,
       totalTasks: (json['totalTasks'] as num?)?.toInt() ?? 0,
       totalEarnings: (json['totalEarnings'] as num?)?.toDouble() ?? 0,
       successRate: (json['successRate'] as num?)?.toDouble() ?? 0,
+      createdAt: DateTime.tryParse(
+          json['createdAt']?.toString() ?? json['created_at']?.toString() ?? ''),
     );
   }
 }

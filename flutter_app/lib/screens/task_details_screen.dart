@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_strings.dart';
 import '../models/task_model.dart';
 import '../services/api_service.dart';
+import '../services/sponsored_break.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
@@ -72,6 +73,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
   Future<void> _submit() async {
     final lang = context.read<LanguageController>();
     setState(() => _busy = true);
+    var submitted = false;
     try {
       await context.read<ApiService>().submitTask(
             widget.task.id,
@@ -79,6 +81,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                 ? null
                 : lang.t('প্রমাণ: $_proofName', 'Proof: $_proofName'),
           );
+      submitted = true;
       if (mounted) {
         setState(() => _status = 'submitted');
         showMessage(
@@ -91,6 +94,12 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       if (mounted) showMessage(context, e.message, error: true);
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+    // Natural break point: a submission just completed. The sponsored
+    // break (if the owner enabled it) may show now, subject to its daily
+    // cap — it never blocks or changes the submission result.
+    if (submitted && mounted) {
+      await SponsoredBreak.maybeShow(context, trigger: 'task_submitted');
     }
   }
 
@@ -154,7 +163,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   child: GlassCard(
                     child: Column(
                       children: [
-                        const Icon(Icons.schedule,
+                        Icon(Icons.schedule,
                             color: AppColors.electricBlue),
                         const SizedBox(height: 6),
                         Text(
@@ -251,8 +260,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    lang.t('আপনার কাজ ও তথ্য CART3R-এ নিরাপদে সংরক্ষিত থাকে।',
-                        'Your work and information are stored securely with CART3R.'),
+                    lang.t('আপনার কাজ ও তথ্য Data entry Homework-এ নিরাপদে সংরক্ষিত থাকে।',
+                        'Your work and information are stored securely with Data entry Homework.'),
                     style: const TextStyle(
                         color: AppColors.textMuted, fontSize: 12.5),
                   ),

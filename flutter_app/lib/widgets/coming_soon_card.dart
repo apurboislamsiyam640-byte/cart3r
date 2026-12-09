@@ -236,12 +236,13 @@ class _ShimmerBadgeState extends State<ShimmerBadge>
               borderRadius: BorderRadius.circular(999),
               gradient: LinearGradient(
                 // Shimmer sweep: a bright band travels across the badge.
-                colors: const [
-                  Color(0xFF7C3AED),
-                  Color(0xFF00B4FF),
-                  Color(0xFFFFFFFF),
-                  Color(0xFF00B4FF),
-                  Color(0xFF7C3AED),
+                // (Theme accents, so the badge follows the active design.)
+                colors: [
+                  AppColors.purple,
+                  AppColors.electricBlue,
+                  Colors.white,
+                  AppColors.electricBlue,
+                  AppColors.purple,
                 ],
                 stops: [
                   0.0,

@@ -4,11 +4,16 @@ import 'package:provider/provider.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'admin_ads_screen.dart';
+import 'admin_banners_screen.dart';
 import 'admin_home_layout_screen.dart';
+import 'admin_referrals_screen.dart';
 import 'admin_settings_edit_screen.dart';
+import 'admin_submissions_screen.dart';
 import 'admin_support_screen.dart';
 import 'admin_task_create_screen.dart';
 import 'admin_telegram_settings_screen.dart';
+import 'admin_theme_screen.dart';
 import 'admin_users_screen.dart';
 import 'admin_withdrawals_screen.dart';
 
@@ -60,7 +65,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             children: [
               const Row(
                 children: [
-                  Cart3rBrand(subtitle: 'Admin Panel'),
+                  Expanded(child: Cart3rBrand(subtitle: 'Admin Panel')),
                 ],
               ),
               const SizedBox(height: 16),
@@ -108,6 +113,20 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     builder: (_) => const AdminUsersScreen())),
               ),
               _AdminTile(
+                icon: Icons.assignment_turned_in_outlined,
+                title: 'টাস্ক সাবমিশন',
+                subtitle: 'পেন্ডিং জমা সিরিয়াল অনুযায়ী — Approve / Reject',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminSubmissionsScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.people_alt_outlined,
+                title: 'রেফারেল',
+                subtitle: 'কে কয়টা রেফার করেছে + পেন্ডিং রিভিউ',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminReferralsScreen())),
+              ),
+              _AdminTile(
                 icon: Icons.payments_outlined,
                 title: 'উইথড্র রিকোয়েস্ট',
                 subtitle: 'Pending → অনুমোদন (Paid) / বাতিল',
@@ -149,11 +168,32 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     builder: (_) => const AdminHomeLayoutScreen())),
               ),
               _AdminTile(
+                icon: Icons.view_carousel_outlined,
+                title: 'ব্যানার নোটিশ',
+                subtitle: 'স্লাইডিং ব্যানার যোগ/মুছুন, সময় সেট করুন',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminBannersScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.palette_outlined,
+                title: 'ডিজাইন / থিম',
+                subtitle: '৭টি রেডিমেড ডিজাইন — সিলেক্ট করলেই সবার অ্যাপে বদলে যাবে',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminThemeScreen())),
+              ),
+              _AdminTile(
                 icon: Icons.send_outlined,
                 title: 'Telegram সেটিংস',
                 subtitle: 'Bot Token + Chat ID — সার্ভারে সেভ হয়',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminTelegramSettingsScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.ads_click_outlined,
+                title: 'বিজ্ঞাপন (Ads)',
+                subtitle: 'Adsterra কোড/লিংক বসান — ব্যানার, স্পনসরড কার্ড ও বিরতি',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminAdsScreen())),
               ),
             ],
           ),

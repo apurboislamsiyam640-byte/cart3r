@@ -21,7 +21,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
-        android:label="CART3R"
+        android:label="Data entry Homework"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

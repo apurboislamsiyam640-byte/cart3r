@@ -44,14 +44,14 @@ class SplashScreen extends StatelessWidget {
                   onPressed: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const LoginScreen()),
                   ),
-                  child: const Text('আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন',
+                  child: Text('আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন',
                       style: TextStyle(color: AppColors.electricBlue)),
                 ),
               ] else
-                const CircularProgressIndicator(
+                CircularProgressIndicator(
                     color: AppColors.electricBlue),
               const SizedBox(height: 14),
-              const Text('Powered by CART3R Tech',
+              const Text('Powered by Data entry Homework',
                   style:
                       TextStyle(color: AppColors.textMuted, fontSize: 12)),
             ],

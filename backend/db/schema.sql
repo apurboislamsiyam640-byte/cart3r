@@ -241,6 +241,11 @@ INSERT INTO app_settings (key, value) VALUES
   ('coming_soon_text', '"শীঘ্রই আসছে"'::jsonb),     -- admin-editable Coming Soon label
   ('telegram_bot_token', '""'::jsonb),             -- server-side only, set via Admin Panel / env
   ('telegram_chat_id', '""'::jsonb),               -- server-side only
+  ('telegram_gate_enabled', 'false'::jsonb),       -- channel-join gate: ships OFF; the owner activates it from the Admin Panel only after the bot token is configured (otherwise users would be locked out)
+  ('telegram_channel_username', '"dataentrywork640"'::jsonb), -- public channel users must join (no @)
+  ('telegram_channel_url', '"https://t.me/dataentrywork640"'::jsonb), -- channel invite link shown by the bot
+  ('telegram_bot_username', '"Otphaker_bot"'::jsonb), -- bot users /start (deep link) to link their Telegram account
+  ('telegram_webhook_secret', '""'::jsonb),        -- auto-generated server-side on first use; never exposed via any API
   ('latest_version_code', '2'::jsonb),             -- newest APK version code (in-app update check)
   ('latest_version_name', '"1.1.0"'::jsonb),       -- newest APK version name shown in the update popup
   ('update_url', '"https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk"'::jsonb), -- APK download link (GitHub latest release)
@@ -248,7 +253,22 @@ INSERT INTO app_settings (key, value) VALUES
   ('task_limit_count', '30'::jsonb),              -- max tasks a user may submit per rolling window (0 = limit off)
   ('task_limit_window_hours', '2'::jsonb),        -- rolling window length (hours) for the task limit
   ('force_update', 'false'::jsonb),               -- true = update popup cannot be dismissed
-  ('home_layout', '[{"id":"header","visible":true},{"id":"notice","visible":true},{"id":"banner","visible":true},{"id":"balance","visible":true},{"id":"welcome_bonus","visible":true},{"id":"quick_actions","visible":true},{"id":"more_tasks","visible":true},{"id":"progress","visible":true},{"id":"invite","visible":true}]'::jsonb) -- Home section order + visibility, admin-editable (see src/home-layout.js)
+  ('home_layout', '[{"id":"header","visible":true},{"id":"notice","visible":true},{"id":"banner","visible":true},{"id":"balance","visible":true},{"id":"welcome_bonus","visible":true},{"id":"quick_actions","visible":true},{"id":"more_tasks","visible":true},{"id":"progress","visible":true},{"id":"invite","visible":true}]'::jsonb), -- Home section order + visibility, admin-editable (see src/home-layout.js)
+  ('ads_enabled', 'false'::jsonb),                 -- Adsterra ads master switch (Admin Panel); off until the owner pastes his codes
+  ('ad_banner_home_code', '""'::jsonb),            -- pasted banner/native code shown at the bottom of Home ("" = no ad)
+  ('ad_banner_tasks_code', '""'::jsonb),           -- pasted banner code shown on the Tasks screen
+  ('ad_banner_wallet_code', '""'::jsonb),          -- pasted banner code shown at the bottom of Wallet
+  ('ad_banner_profile_code', '""'::jsonb),         -- pasted banner code shown at the bottom of Profile
+  ('ad_direct_1_title', '""'::jsonb),              -- Direct Link #1: label of the sponsored card on Home
+  ('ad_direct_1_url', '""'::jsonb),                -- Direct Link #1: URL opened (externally) when a user taps the card
+  ('ad_direct_2_title', '""'::jsonb),              -- Direct Link #2 label
+  ('ad_direct_2_url', '""'::jsonb),                -- Direct Link #2 URL
+  ('ad_direct_3_title', '""'::jsonb),              -- Direct Link #3 label
+  ('ad_direct_3_url', '""'::jsonb),                -- Direct Link #3 URL
+  ('ad_break_enabled', 'false'::jsonb),            -- sponsored break (visible full-screen ad page at natural break points)
+  ('ad_break_url', '""'::jsonb),                   -- sponsored break page URL (usually a Direct Link)
+  ('ad_break_max_per_day', '1'::jsonb),            -- max sponsored breaks per user per day (0-10)
+  ('app_theme', '"midnight_neon"'::jsonb)         -- active app design; one of the 7 built-in themes, admin-editable (see routes/admin.js)
 ON CONFLICT (key) DO NOTHING;
 
 -- ------------------------------------------- user_no + profile photo
@@ -283,3 +303,36 @@ ALTER TABLE users ALTER COLUMN user_no SET NOT NULL;
 -- on serverless (Vercel), which has no durable local filesystem, so avatars
 -- cannot live as uploaded files.
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS avatar_data TEXT;
+
+-- ------------------------------------------------- Telegram join gate
+-- telegram_user_id: the Telegram account the user linked by /start-ing the
+-- bot with their personal deep-link code (telegram_link_code, single-use).
+-- telegram_joined_at: set only after the server verifies channel membership
+-- via the Bot API (getChatMember) — the app never decides this itself.
+-- One Telegram account can be linked to only one app account (and one link
+-- code is valid for one account), enforced by the partial unique indexes.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_user_id BIGINT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_joined_at TIMESTAMPTZ;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS telegram_link_code TEXT;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_user_id
+  ON users(telegram_user_id) WHERE telegram_user_id IS NOT NULL;
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_telegram_link_code
+  ON users(telegram_link_code) WHERE telegram_link_code IS NOT NULL;
+
+-- ------------------------------------------------- home banner carousel
+-- Admin-created sliding banners shown on the Home dashboard. Like profile
+-- photos, images are base64 JPEG text in the DB (serverless has no durable
+-- filesystem). expires_at NULL = the banner stays until the admin deletes
+-- or hides it; a past expires_at hides it from users automatically.
+CREATE TABLE IF NOT EXISTS banners (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  image_data  TEXT,
+  text        TEXT NOT NULL DEFAULT '',
+  link_url    TEXT NOT NULL DEFAULT '',
+  button_text TEXT NOT NULL DEFAULT '',
+  expires_at  TIMESTAMPTZ,
+  sort_order  INT NOT NULL DEFAULT 0,
+  is_active   BOOLEAN NOT NULL DEFAULT true,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_banners_active_expiry ON banners(is_active, expires_at);

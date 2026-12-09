@@ -6,7 +6,9 @@ import '../models/wallet_model.dart';
 import '../models/withdrawal_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/fade_slide_in.dart';
 import 'withdraw_screen.dart';
 
 /// Brand colours for the payment-method tiles (white tiles, like the
@@ -192,7 +194,8 @@ class _WalletScreenState extends State<WalletScreen> {
                         ],
                       ),
                       const SizedBox(height: 14),
-                      GlassCard(
+                      FadeSlideIn(
+                        child: GlassCard(
                         gradient: AppColors.balanceGradient,
                         padding: const EdgeInsets.all(20),
                         child: Column(
@@ -208,9 +211,16 @@ class _WalletScreenState extends State<WalletScreen> {
                               ],
                             ),
                             const SizedBox(height: 8),
-                            Text(formatTaka(w?.totalBalance ?? 0),
-                                style: const TextStyle(
-                                    fontSize: 30, fontWeight: FontWeight.w900)),
+                            TweenAnimationBuilder<double>(
+                              tween: Tween(end: w?.totalBalance ?? 0),
+                              duration: const Duration(milliseconds: 800),
+                              curve: Curves.easeOut,
+                              builder: (context, value, _) => Text(
+                                  formatTaka(value),
+                                  style: const TextStyle(
+                                      fontSize: 30,
+                                      fontWeight: FontWeight.w900)),
+                            ),
                             const SizedBox(height: 6),
                             Text(
                               'তোলার যোগ্য: ${formatTaka(w?.availableBalance ?? 0)}',
@@ -246,8 +256,11 @@ class _WalletScreenState extends State<WalletScreen> {
                           ],
                         ),
                       ),
+                      ),
                       const SizedBox(height: 14),
-                      Row(
+                      FadeSlideIn(
+                        delay: const Duration(milliseconds: 80),
+                        child: Row(
                         children: [
                           Expanded(
                             child: _StatCard(
@@ -268,8 +281,11 @@ class _WalletScreenState extends State<WalletScreen> {
                           ),
                         ],
                       ),
+                      ),
                       const SizedBox(height: 14),
-                      GlassCard(
+                      FadeSlideIn(
+                        delay: const Duration(milliseconds: 160),
+                        child: GlassCard(
                         child: Column(
                           children: [
                             _BreakdownRow('টাস্ক থেকে আয়',
@@ -282,6 +298,7 @@ class _WalletScreenState extends State<WalletScreen> {
                                 formatTaka(w?.welcomeBonus ?? 0)),
                           ],
                         ),
+                      ),
                       ),
                       const SizedBox(height: 18),
                       Text(lang.t('উইথড্র মাধ্যম', 'Withdraw Method'),
@@ -338,6 +355,10 @@ class _WalletScreenState extends State<WalletScreen> {
                         )
                       else
                         for (final tx in filtered) _TxTile(tx: tx),
+                      // Visible banner ad slot (Admin Panel → Ads) at the
+                      // very bottom of the wallet. Renders nothing when
+                      // ads are off/unset.
+                      const AdSlotBanner(slot: 'wallet', topSpacing: 8),
                     ],
                   ),
                 ),

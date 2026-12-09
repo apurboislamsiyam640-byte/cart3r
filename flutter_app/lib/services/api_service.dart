@@ -4,11 +4,14 @@ import 'package:http/http.dart' as http;
 
 import '../config.dart';
 import '../models/app_notification.dart';
+import '../models/banner_item.dart';
 import '../models/support_message.dart';
+import '../models/telegram_status.dart';
 import '../models/task_model.dart';
 import '../models/user_model.dart';
 import '../models/wallet_model.dart';
 import '../models/withdrawal_model.dart';
+import '../theme/app_theme.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -37,10 +40,18 @@ class ApiException implements Exception {
 ///   GET    /admin/stats              GET    /admin/users
 ///   POST   /admin/users/:id/ban      POST   /admin/users/:id/restore
 ///   GET    /admin/withdrawals        POST   /admin/withdrawals/:id/approve|reject
+///   GET    /admin/submissions        POST   /admin/submissions/:id/approve|reject
+///   GET    /admin/referrals/pending  POST   /admin/referrals/:id/approve|reject
+///   GET    /admin/referrals/summary  (referral leaderboard)
 ///   POST   /admin/tasks              POST   /admin/notifications (announcement)
 ///   PUT    /admin/settings/telegram  (bot token + chat id -> stored on SERVER only)
 ///   GET    /support/my               POST   /support/my (in-app support chat)
 ///   GET    /admin/support            GET|POST /admin/support/:userId
+///   GET    /telegram/status          POST   /telegram/verify (join gate)
+///   POST   /admin/telegram/setup-webhook (points the bot webhook at us)
+///   GET    /banners                  (active, unexpired carousel banners)
+///   GET|POST /admin/banners          DELETE /admin/banners/:id
+///   PUT    /admin/banners/:id/active (show/hide without deleting)
 class ApiService {
   ApiService({http.Client? client}) : _client = client ?? http.Client();
 
@@ -71,6 +82,9 @@ class ApiService {
             .timeout(AppConfig.requestTimeout),
         'PUT' => _client
             .put(uri, headers: _headers, body: encoded)
+            .timeout(AppConfig.requestTimeout),
+        'DELETE' => _client
+            .delete(uri, headers: _headers, body: encoded)
             .timeout(AppConfig.requestTimeout),
         _ => _client.get(uri, headers: _headers).timeout(
               AppConfig.requestTimeout,
@@ -222,7 +236,12 @@ class ApiService {
   // ------------------------------------------------------------ settings
   Future<AppSettings> settings() async {
     final data = await _request('GET', '/settings') as Map<String, dynamic>;
-    return AppSettings.fromJson(data);
+    final settings = AppSettings.fromJson(data);
+    // The active design rides along with the settings: applying it here
+    // means every settings fetch (startup, Home load, refresh) re-skins
+    // the app when the owner picks a different design in the Admin Panel.
+    ThemeController.instance.applyFromServer(settings.appTheme);
+    return settings;
   }
 
   // --------------------------------------------------------------- tasks
@@ -319,6 +338,70 @@ class ApiService {
   Future<void> adminSupportReply(String userId, String message) =>
       _request('POST', '/admin/support/$userId', body: {'message': message});
 
+  // ----------------------------------------------------------- telegram
+  /// Telegram join gate state for the logged-in user. Fetching this also
+  /// makes the server issue the personal bot deep-link code (once).
+  Future<TelegramStatus> telegramStatus() async {
+    final data = await _request('GET', '/telegram/status') as Map<String, dynamic>;
+    return TelegramStatus.fromJson(data);
+  }
+
+  /// Asks the server to verify channel membership via the Telegram Bot
+  /// API. Always answers 200: [joined] false carries a machine-readable
+  /// [reason] (not_linked | not_member | bot_not_configured |
+  /// bot_not_admin | error) that the gate screen maps to a friendly line.
+  Future<({bool joined, String? reason})> telegramVerify() async {
+    final data = await _postMap('/telegram/verify');
+    return (
+      joined: data['joined'] == true,
+      reason: data['reason']?.toString(),
+    );
+  }
+
+  // ------------------------------------------------------------ banners
+  /// Banners for the Home carousel: only the ones visible right now
+  /// (active and not expired — the server filters, the app just shows).
+  Future<List<BannerItem>> banners() async =>
+      (await _getList('/banners'))
+          .map((e) => BannerItem.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Admin: every banner, including expired and hidden ones.
+  Future<List<BannerItem>> adminBanners() async =>
+      (await _getList('/admin/banners'))
+          .map((e) => BannerItem.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Admin: create a banner. [imageData] is a base64 JPEG (the app
+  /// downscales to max width 1080 and stays under the server's 800 KB
+  /// decoded cap). [durationHours] null/0 = stays until deleted.
+  Future<BannerItem> adminCreateBanner({
+    required String imageData,
+    String text = '',
+    String linkUrl = '',
+    String buttonText = '',
+    double? durationHours,
+  }) async {
+    final data = await _postMap('/admin/banners', {
+      'imageData': imageData,
+      'text': text,
+      'linkUrl': linkUrl,
+      'buttonText': buttonText,
+      if (durationHours != null && durationHours > 0)
+        'durationHours': durationHours,
+    });
+    final inner = data['banner'];
+    return BannerItem.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
+  }
+
+  Future<void> adminDeleteBanner(String id) =>
+      _request('DELETE', '/admin/banners/$id');
+
+  /// Admin: show/hide a banner without deleting it.
+  Future<void> adminSetBannerActive(String id, {required bool isActive}) =>
+      _request('PUT', '/admin/banners/$id/active', body: {'isActive': isActive});
+
   // ------------------------------------------------------------ rewards
   /// Claims today's daily bonus. The server decides eligibility and amount.
   Future<Map<String, dynamic>> claimDailyBonus() =>
@@ -355,6 +438,47 @@ class ApiService {
 
   Future<void> adminDecideWithdrawal(String id, {required bool approve}) =>
       _request('POST', '/admin/withdrawals/$id/${approve ? 'approve' : 'reject'}');
+
+  /// Task submissions awaiting / past admin review, oldest first (serial
+  /// order). Rows are raw maps: they mix task fields with the submitter's
+  /// name, permanent User ID (userNo) and WhatsApp from the server JOIN.
+  Future<List<Map<String, dynamic>>> adminSubmissions({
+    String status = 'submitted',
+  }) async =>
+      (await _getList('/admin/submissions?status=$status'))
+          .map((e) => (e as Map).cast<String, dynamic>())
+          .toList();
+
+  /// Approving a submission is the ONLY path that pays the task reward
+  /// (server-side, atomic) — the app just sends the decision.
+  Future<void> adminApproveSubmission(String id) =>
+      _request('POST', '/admin/submissions/$id/approve');
+
+  Future<void> adminRejectSubmission(String id, {String? reviewNote}) =>
+      _request('POST', '/admin/submissions/$id/reject', body: {
+        if (reviewNote != null && reviewNote.trim().isNotEmpty)
+          'review_note': reviewNote.trim(),
+      });
+
+  /// Referrals held for admin review (e.g. same-device sign-ups), with the
+  /// referrer's and the new user's names / User IDs joined in.
+  Future<List<Map<String, dynamic>>> adminReferralsPending() async =>
+      (await _getList('/admin/referrals/pending'))
+          .map((e) => (e as Map).cast<String, dynamic>())
+          .toList();
+
+  Future<void> adminApproveReferral(String id) =>
+      _request('POST', '/admin/referrals/$id/approve');
+
+  Future<void> adminRejectReferral(String id) =>
+      _request('POST', '/admin/referrals/$id/reject');
+
+  /// Referral leaderboard: one row per referrer with total / approved /
+  /// pending / rejected counts and total earned (earnedPaisa).
+  Future<List<Map<String, dynamic>>> adminReferralSummary() async =>
+      (await _getList('/admin/referrals/summary'))
+          .map((e) => (e as Map).cast<String, dynamic>())
+          .toList();
 
   Future<AppTask> adminCreateTask({
     required String title,
@@ -394,6 +518,13 @@ class ApiService {
   }) =>
       _request('PUT', '/admin/settings/telegram',
           body: {'botToken': botToken, 'chatId': chatId});
+
+  /// Points the Telegram bot's webhook at this server (with the stored
+  /// secret) so users pressing Start in the bot get linked. The owner taps
+  /// this once in the Admin Panel after saving the bot token. Returns the
+  /// server's answer, including Telegram's own result payload.
+  Future<Map<String, dynamic>> adminSetupTelegramWebhook() =>
+      _postMap('/admin/telegram/setup-webhook');
 
   /// Raw admin settings map (GET /admin/settings): money keys come back as
   /// *_paisa integers, counts as numbers, content keys as strings. The
