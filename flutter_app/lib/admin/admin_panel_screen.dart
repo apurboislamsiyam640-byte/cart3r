@@ -56,6 +56,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              const Row(
+                children: [
+                  Cart3rBrand(subtitle: 'Admin Panel'),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('স্বাগতম, Admin 👋',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+              const Text('আজকের অবস্থা এক নজরে দেখুন।',
+                  style: TextStyle(color: AppColors.textMuted)),
+              const SizedBox(height: 14),
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
@@ -68,20 +79,22 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   physics: const NeverScrollableScrollPhysics(),
                   crossAxisSpacing: 12,
                   mainAxisSpacing: 12,
-                  childAspectRatio: 1.5,
+                  childAspectRatio: 1.35,
                   children: [
                     _StatTile('মোট ইউজার', '${_num('totalUsers')}',
-                        Icons.group),
+                        Icons.group, AppColors.electricBlue),
                     _StatTile('নতুন রেজিস্ট্রেশন', '${_num('newUsers')}',
-                        Icons.person_add),
+                        Icons.person_add, AppColors.purpleBright),
                     _StatTile('পেন্ডিং টাস্ক সাবমিশন',
-                        '${_num('pendingSubmissions')}', Icons.pending_actions),
+                        '${_num('pendingSubmissions')}', Icons.pending_actions,
+                        AppColors.orange),
                     _StatTile('পেন্ডিং উইথড্র', '${_num('pendingWithdrawals')}',
-                        Icons.payments),
+                        Icons.payments, AppColors.pink),
                     _StatTile('মোট ওয়েলকাম বোনাস',
-                        formatTaka(_num('totalWelcomeBonus')), Icons.celebration),
+                        formatTaka(_num('totalWelcomeBonus')), Icons.celebration,
+                        AppColors.green),
                     _StatTile('মোট রেফারেল', '${_num('totalReferrals')}',
-                        Icons.share),
+                        Icons.share, AppColors.cyan),
                   ],
                 ),
               const SizedBox(height: 18),
@@ -185,7 +198,8 @@ class _StatTile extends StatelessWidget {
   final String label;
   final String value;
   final IconData icon;
-  const _StatTile(this.label, this.value, this.icon);
+  final Color color;
+  const _StatTile(this.label, this.value, this.icon, this.color);
 
   @override
   Widget build(BuildContext context) {
@@ -194,11 +208,11 @@ class _StatTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: AppColors.electricBlue),
-          const SizedBox(height: 8),
+          IconTile(icon: icon, color: color, size: 40, iconSize: 20),
+          const SizedBox(height: 9),
           Text(value,
               style:
-                  const TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
               overflow: TextOverflow.ellipsis),
           Text(label,
               style: const TextStyle(
@@ -231,7 +245,11 @@ class _AdminTile extends StatelessWidget {
         onTap: onTap,
         child: Row(
           children: [
-            Icon(icon, color: AppColors.purpleBright),
+            IconTile(
+                icon: icon,
+                color: AppColors.purpleBright,
+                size: 40,
+                iconSize: 20),
             const SizedBox(width: 12),
             Expanded(
               child: Column(

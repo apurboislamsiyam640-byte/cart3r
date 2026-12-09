@@ -5,6 +5,7 @@ import '../models/withdrawal_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../screens/wallet_screen.dart';
 
 /// Admin: withdrawal requests. Pending requests can be approved (-> Paid,
 /// the server marks the transaction exactly once so it cannot be paid
@@ -104,18 +105,42 @@ class _AdminWithdrawalsScreenState extends State<AdminWithdrawalsScreen> {
                   for (final s in ['pending', 'paid', 'rejected'])
                     Padding(
                       padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(switch (s) {
-                          'pending' => 'Pending',
-                          'paid' => 'Paid',
-                          _ => 'Rejected',
-                        }),
-                        selected: _status == s,
-                        onSelected: (_) {
+                      child: InkWell(
+                        onTap: () {
                           setState(() => _status = s);
                           _load();
                         },
-                        selectedColor: AppColors.purple,
+                        borderRadius: BorderRadius.circular(999),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 15, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: _status == s
+                                ? AppColors.primaryGradient
+                                : null,
+                            color: _status == s
+                                ? null
+                                : Colors.white.withOpacity(0.05),
+                            borderRadius: BorderRadius.circular(999),
+                            border: Border.all(
+                                color: _status == s
+                                    ? Colors.transparent
+                                    : Colors.white.withOpacity(0.18)),
+                          ),
+                          child: Text(
+                            switch (s) {
+                              'pending' => 'Pending',
+                              'paid' => 'Paid',
+                              _ => 'Rejected',
+                            },
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: _status == s
+                                    ? Colors.white
+                                    : AppColors.textMuted),
+                          ),
+                        ),
                       ),
                     ),
                 ],
@@ -140,6 +165,10 @@ class _AdminWithdrawalsScreenState extends State<AdminWithdrawalsScreen> {
                                 itemCount: _items.length,
                                 itemBuilder: (context, i) {
                                   final w = _items[i];
+                                  final date = w.createdAt;
+                                  final dateText = date == null
+                                      ? ''
+                                      : ' • ${date.day}/${date.month}/${date.year}';
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 10),
                                     child: GlassCard(
@@ -148,56 +177,130 @@ class _AdminWithdrawalsScreenState extends State<AdminWithdrawalsScreen> {
                                             CrossAxisAlignment.start,
                                         children: [
                                           Row(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
                                             children: [
-                                              Expanded(
+                                              // White method tile (sample style)
+                                              Container(
+                                                width: 52,
+                                                height: 52,
+                                                decoration: BoxDecoration(
+                                                  color: Colors.white,
+                                                  borderRadius:
+                                                      BorderRadius.circular(13),
+                                                ),
+                                                alignment: Alignment.center,
                                                 child: Text(
-                                                    w.userName ?? 'ইউজার',
-                                                    style: const TextStyle(
-                                                        fontWeight:
-                                                            FontWeight.w700)),
+                                                  methodShortName(w.method),
+                                                  style: TextStyle(
+                                                    color: methodBrandColor(
+                                                        w.method),
+                                                    fontSize: 11.5,
+                                                    fontWeight: FontWeight.w900,
+                                                    fontStyle: FontStyle.italic,
+                                                  ),
+                                                ),
                                               ),
-                                              Text(formatTaka(w.amount),
-                                                  style: const TextStyle(
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                      color: Color(0xFFFFC93C))),
+                                              const SizedBox(width: 12),
+                                              Expanded(
+                                                child: Column(
+                                                  crossAxisAlignment:
+                                                      CrossAxisAlignment.start,
+                                                  children: [
+                                                    Text(
+                                                        w.userName ?? 'ইউজার',
+                                                        style: const TextStyle(
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w700)),
+                                                    Text(
+                                                      '${formatTaka(w.amount)} • ${methodShortName(w.method)}',
+                                                      style: TextStyle(
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          color:
+                                                              methodBrandColor(
+                                                                  w.method)),
+                                                    ),
+                                                    Text(
+                                                      '${w.accountNumber}$dateText',
+                                                      style: const TextStyle(
+                                                          color: AppColors
+                                                              .textMuted,
+                                                          fontSize: 12.5),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              StatusPill(
+                                                label: w.isPending
+                                                    ? 'Pending'
+                                                    : w.status,
+                                                color: w.status == 'paid'
+                                                    ? AppColors.green
+                                                    : w.status == 'rejected'
+                                                        ? AppColors.danger
+                                                        : AppColors.orange,
+                                              ),
                                             ],
                                           ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            '${w.method.label} • ${w.accountNumber}',
-                                            style: const TextStyle(
-                                                color: AppColors.textMuted),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          StatusPill(
-                                            label: w.status,
-                                            color: w.status == 'paid'
-                                                ? AppColors.green
-                                                : w.status == 'rejected'
-                                                    ? AppColors.danger
-                                                    : AppColors.orange,
-                                          ),
                                           if (w.isPending) ...[
-                                            const SizedBox(height: 10),
+                                            const SizedBox(height: 12),
                                             Row(
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.end,
                                               children: [
-                                                OutlinedButton(
-                                                  onPressed: () =>
-                                                      _decide(w, false),
-                                                  child: const Text('Reject',
-                                                      style: TextStyle(
-                                                          color: AppColors
-                                                              .danger)),
+                                                Expanded(
+                                                  child: DecoratedBox(
+                                                    decoration: BoxDecoration(
+                                                      gradient: AppColors
+                                                          .successGradient,
+                                                      borderRadius:
+                                                          BorderRadius.circular(
+                                                              12),
+                                                    ),
+                                                    child: ElevatedButton.icon(
+                                                      onPressed: () =>
+                                                          _decide(w, true),
+                                                      style: ElevatedButton
+                                                          .styleFrom(
+                                                        backgroundColor:
+                                                            Colors.transparent,
+                                                        shadowColor:
+                                                            Colors.transparent,
+                                                      ),
+                                                      icon: const Icon(
+                                                          Icons.check,
+                                                          size: 18),
+                                                      label: const Text(
+                                                          'Approve'),
+                                                    ),
+                                                  ),
                                                 ),
                                                 const SizedBox(width: 10),
-                                                ElevatedButton(
-                                                  onPressed: () =>
-                                                      _decide(w, true),
-                                                  child: const Text(
-                                                      'Approve (Paid)'),
+                                                Expanded(
+                                                  child: OutlinedButton.icon(
+                                                    onPressed: () =>
+                                                        _decide(w, false),
+                                                    style: OutlinedButton
+                                                        .styleFrom(
+                                                      side: const BorderSide(
+                                                          color:
+                                                              AppColors.danger),
+                                                      shape:
+                                                          RoundedRectangleBorder(
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12),
+                                                      ),
+                                                    ),
+                                                    icon: const Icon(Icons.close,
+                                                        size: 18,
+                                                        color:
+                                                            AppColors.danger),
+                                                    label: const Text('Reject',
+                                                        style: TextStyle(
+                                                            color: AppColors
+                                                                .danger)),
+                                                  ),
                                                 ),
                                               ],
                                             ),

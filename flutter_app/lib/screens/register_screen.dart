@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../config.dart';
+import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../widgets/common_widgets.dart';
@@ -48,8 +49,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
             referralCode: _referral.text.trim(),
           );
       if (mounted) {
-        showMessage(context,
-            'অ্যাকাউন্ট তৈরি হয়েছে! ${formatWelcome()} ওয়েলকাম বোনাস ওয়ালেটে যোগ হয়েছে।');
+        final lang = context.read<LanguageController>();
+        showMessage(
+            context,
+            lang.t(
+                'অ্যাকাউন্ট সফলভাবে তৈরি হয়েছে। ${formatWelcome()} ওয়েলকাম বোনাস আপনার ওয়ালেটে যোগ হয়েছে।',
+                'Your account has been created successfully. A ${formatWelcome()} welcome bonus has been added to your wallet.'));
         Navigator.of(context).popUntil((r) => r.isFirst);
       }
     } on ApiException catch (e) {
@@ -64,8 +69,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('অ্যাকাউন্ট খুলুন')),
+      appBar: AppBar(title: Text(lang.t('অ্যাকাউন্ট খুলুন', 'Create Account'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -78,24 +84,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 const SizedBox(height: 18),
                 TextFormField(
                   controller: _name,
-                  decoration: const InputDecoration(
-                    labelText: 'পুরো নাম',
-                    prefixIcon: Icon(Icons.badge_outlined),
+                  decoration: InputDecoration(
+                    labelText: lang.t('পুরো নাম', 'Full Name'),
+                    prefixIcon: const Icon(Icons.badge_outlined),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().length < 3) ? 'সঠিক নাম লিখুন' : null,
+                  validator: (v) => (v == null || v.trim().length < 3)
+                      ? lang.t('আপনার সঠিক পুরো নাম লিখুন',
+                          'Please enter your full name')
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _whatsapp,
                   keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'WhatsApp মোবাইল নম্বর',
-                    prefixIcon: Icon(Icons.chat_outlined),
+                  decoration: InputDecoration(
+                    labelText:
+                        lang.t('WhatsApp মোবাইল নম্বর', 'WhatsApp Mobile Number'),
+                    prefixIcon: const Icon(Icons.chat_outlined),
                   ),
                   validator: (v) {
                     final value = (v ?? '').trim();
-                    if (value.length < 11) return 'সঠিক মোবাইল নম্বর লিখুন';
+                    if (value.length < 11) {
+                      return lang.t('সঠিক মোবাইল নম্বর লিখুন',
+                          'Please enter a valid mobile number');
+                    }
                     return null;
                   },
                 ),
@@ -103,14 +115,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 TextFormField(
                   controller: _email,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Gmail ঠিকানা',
-                    prefixIcon: Icon(Icons.mail_outline),
+                  decoration: InputDecoration(
+                    labelText: lang.t('Gmail ঠিকানা', 'Gmail Address'),
+                    prefixIcon: const Icon(Icons.mail_outline),
                   ),
                   validator: (v) {
                     final value = (v ?? '').trim();
                     if (!value.contains('@') || !value.contains('.')) {
-                      return 'সঠিক Gmail ঠিকানা লিখুন';
+                      return lang.t('সঠিক Gmail ঠিকানা লিখুন',
+                          'Please enter a valid Gmail address');
                     }
                     return null;
                   },
@@ -120,7 +133,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   controller: _password,
                   obscureText: _obscure,
                   decoration: InputDecoration(
-                    labelText: 'পাসওয়ার্ড',
+                    labelText: lang.t('পাসওয়ার্ড', 'Password'),
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -128,27 +141,30 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) =>
-                      (v == null || v.length < 6)
-                          ? 'কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন'
-                          : null,
+                  validator: (v) => (v == null || v.length < 6)
+                      ? lang.t('কমপক্ষে ৬ অক্ষরের পাসওয়ার্ড দিন',
+                          'Please use a password of at least 6 characters')
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _referral,
-                  decoration: const InputDecoration(
-                    labelText: 'রেফারেল কোড (থাকলে)',
-                    prefixIcon: Icon(Icons.card_giftcard_outlined),
+                  decoration: InputDecoration(
+                    labelText:
+                        lang.t('রেফারেল কোড (যদি থাকে)', 'Referral Code (if any)'),
+                    prefixIcon: const Icon(Icons.card_giftcard_outlined),
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'কোনো OTP লাগবে না। অ্যাকাউন্ট খুললেই ওয়ালেটে ৳৫০ ওয়েলকাম বোনাস যোগ হবে।',
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                Text(
+                  lang.t(
+                      'কোনো OTP-এর প্রয়োজন নেই। অ্যাকাউন্ট তৈরি হলেই ${formatWelcome()} ওয়েলকাম বোনাস আপনার ওয়ালেটে যোগ হবে।',
+                      'No OTP is required. As soon as your account is created, a ${formatWelcome()} welcome bonus will be added to your wallet.'),
+                  style: const TextStyle(color: Colors.white70, fontSize: 13),
                 ),
                 const SizedBox(height: 18),
                 GradientButton(
-                  label: 'অ্যাকাউন্ট তৈরি করুন',
+                  label: lang.t('অ্যাকাউন্ট তৈরি করুন', 'Create Account'),
                   loading: _loading,
                   onPressed: _loading ? null : _submit,
                 ),
@@ -157,7 +173,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   onPressed: () => Navigator.of(context).pushReplacement(
                     MaterialPageRoute(builder: (_) => const LoginScreen()),
                   ),
-                  child: const Text('আগে থেকেই অ্যাকাউন্ট আছে? লগইন করুন'),
+                  child: Text(lang.t('ইতিমধ্যে অ্যাকাউন্ট আছে? লগইন করুন',
+                      'Already have an account? Log in')),
                 ),
               ],
             ),

@@ -8,6 +8,7 @@ import '../models/withdrawal_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'wallet_screen.dart';
 
 /// Withdraw request: bKash / Nagad / Rocket + account number + amount.
 /// Minimum is the server setting (default ৳200). New requests start as
@@ -121,42 +122,25 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                       const Text('পেমেন্ট মাধ্যম বেছে নিন',
                           style: TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 10),
-                      for (final method in WithdrawMethod.values)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
-                          child: GlassCard(
-                            onTap: () => setState(() => _method = method),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  method == WithdrawMethod.bkash
-                                      ? Icons.phone_android
-                                      : method == WithdrawMethod.nagad
-                                          ? Icons.wallet
-                                          : Icons.rocket_launch,
-                                  color: _method == method
-                                      ? AppColors.electricBlue
-                                      : AppColors.textMuted,
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(child: Text(method.label)),
-                                const Text('Instant Payout',
-                                    style:
-                                        TextStyle(color: AppColors.textMuted)),
-                                const SizedBox(width: 8),
-                                Icon(
-                                  _method == method
-                                      ? Icons.radio_button_checked
-                                      : Icons.radio_button_off,
-                                  color: _method == method
-                                      ? AppColors.purpleBright
-                                      : AppColors.textMuted,
-                                ),
-                              ],
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 0;
+                              i < WithdrawMethod.values.length;
+                              i++) ...[
+                            if (i > 0) const SizedBox(width: 12),
+                            Expanded(
+                              child: MethodTile(
+                                method: WithdrawMethod.values[i],
+                                selected: _method == WithdrawMethod.values[i],
+                                onTap: () => setState(
+                                    () => _method = WithdrawMethod.values[i]),
+                              ),
                             ),
-                          ),
-                        ),
-                      const SizedBox(height: 6),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 16),
                       TextFormField(
                         controller: _account,
                         keyboardType: TextInputType.phone,

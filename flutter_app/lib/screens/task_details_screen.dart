@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/task_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -26,9 +27,13 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
   bool _busy = false;
 
   Future<void> _start() async {
+    final lang = context.read<LanguageController>();
     final url = widget.task.workUrl;
     if (url.isEmpty) {
-      showMessage(context, 'এই টাস্কের কাজের লিংক এখনো দেওয়া হয়নি।',
+      showMessage(
+          context,
+          lang.t('এই টাস্কের কাজের লিংক এখনো দেওয়া হয়নি।',
+              'The work link for this task has not been provided yet.'),
           error: true);
       return;
     }
@@ -39,7 +44,10 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
       final opened =
           await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && mounted) {
-        showMessage(context, 'লিংকটি খোলা যাচ্ছে না।', error: true);
+        showMessage(
+            context,
+            lang.t('লিংকটি খোলা যাচ্ছে না।', 'The link could not be opened.'),
+            error: true);
         return;
       }
       if (mounted) setState(() => _status = 'started');
@@ -62,16 +70,22 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
   }
 
   Future<void> _submit() async {
+    final lang = context.read<LanguageController>();
     setState(() => _busy = true);
     try {
       await context.read<ApiService>().submitTask(
             widget.task.id,
-            note: _proofName == null ? null : 'প্রমাণ: $_proofName',
+            note: _proofName == null
+                ? null
+                : lang.t('প্রমাণ: $_proofName', 'Proof: $_proofName'),
           );
       if (mounted) {
         setState(() => _status = 'submitted');
-        showMessage(context,
-            'টাস্ক জমা হয়েছে! Admin যাচাই করে অনুমোদন দিলে reward ওয়ালেটে যোগ হবে।');
+        showMessage(
+            context,
+            lang.t(
+                'টাস্ক সফলভাবে জমা হয়েছে। Admin যাচাই করে অনুমোদন দিলে রিওয়ার্ড আপনার ওয়ালেটে যোগ হবে।',
+                'Task submitted successfully. Once the admin reviews and approves it, the reward will be added to your wallet.'));
       }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
@@ -82,6 +96,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     final task = widget.task;
     final started = _status == 'started' || _status == 'submitted';
     final submitted = _status == 'submitted' ||
@@ -89,7 +104,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
         _status == 'completed';
 
     return GradientScaffold(
-      appBar: AppBar(title: const Text('টাস্কের বিবরণ')),
+      appBar: AppBar(title: Text(lang.t('টাস্কের বিবরণ', 'Task Details'))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
@@ -127,8 +142,9 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                         Text(formatTaka(task.reward),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w800, fontSize: 16)),
-                        const Text('Reward',
-                            style: TextStyle(color: AppColors.textMuted)),
+                        Text(lang.t('রিওয়ার্ড', 'Reward'),
+                            style:
+                                const TextStyle(color: AppColors.textMuted)),
                       ],
                     ),
                   ),
@@ -141,11 +157,14 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                         const Icon(Icons.schedule,
                             color: AppColors.electricBlue),
                         const SizedBox(height: 6),
-                        Text('${task.estimatedMinutes} মিনিট',
+                        Text(
+                            lang.t('${task.estimatedMinutes} মিনিট',
+                                '${task.estimatedMinutes} min'),
                             style: const TextStyle(
                                 fontWeight: FontWeight.w800, fontSize: 16)),
-                        const Text('আনুমানিক সময়',
-                            style: TextStyle(color: AppColors.textMuted)),
+                        Text(lang.t('আনুমানিক সময়', 'Estimated Time'),
+                            style:
+                                const TextStyle(color: AppColors.textMuted)),
                       ],
                     ),
                   ),
@@ -155,20 +174,28 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             if (task.deadline != null) ...[
               const SizedBox(height: 12),
               Text(
-                'শেষ সময়: ${task.deadline!.day}/${task.deadline!.month}/${task.deadline!.year}',
+                lang.t(
+                    'শেষ সময়: ${task.deadline!.day}/${task.deadline!.month}/${task.deadline!.year}',
+                    'Deadline: ${task.deadline!.day}/${task.deadline!.month}/${task.deadline!.year}'),
                 style: const TextStyle(color: AppColors.orange),
               ),
             ],
             const SizedBox(height: 18),
-            const Text('নির্দেশনা:',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+            Text(lang.t('নির্দেশনা', 'Instructions'),
+                style:
+                    const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             const SizedBox(height: 8),
             if (task.instructions.isNotEmpty)
               Text(task.instructions)
             else ...[
-              const _InstructionLine('সঠিক তথ্য এন্ট্রি করুন'),
-              const _InstructionLine('ভুয়া তথ্য দেওয়া যাবে না'),
-              const _InstructionLine('কাজ শেষে Submit করুন'),
+              _InstructionLine(
+                  lang.t('সব তথ্য সঠিকভাবে এন্ট্রি করুন',
+                      'Enter all information accurately')),
+              _InstructionLine(lang.t(
+                  'কোনো ভুল বা ভুয়া তথ্য দেওয়া যাবে না',
+                  'Do not provide false or fabricated information')),
+              _InstructionLine(lang.t('কাজ শেষ হলে জমা দিন',
+                  'Submit your work when finished')),
             ],
             if (task.submissionInstructions.isNotEmpty) ...[
               const SizedBox(height: 10),
@@ -178,7 +205,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             const SizedBox(height: 20),
             if (!started)
               GradientButton(
-                label: 'টাস্ক শুরু করুন',
+                label: lang.t('টাস্ক শুরু করুন', 'Start Task'),
                 icon: Icons.arrow_forward,
                 loading: _busy,
                 onPressed: _busy ? null : _start,
@@ -187,11 +214,12 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
               OutlinedButton.icon(
                 onPressed: _busy ? null : _pickProof,
                 icon: const Icon(Icons.attach_file),
-                label: Text(_proofName ?? 'প্রমাণ যোগ করুন (ঐচ্ছিক)'),
+                label: Text(_proofName ??
+                    lang.t('প্রমাণ যোগ করুন (ঐচ্ছিক)', 'Add Proof (Optional)')),
               ),
               const SizedBox(height: 12),
               GradientButton(
-                label: 'টাস্ক জমা দিন (Submit)',
+                label: lang.t('টাস্ক জমা দিন', 'Submit Task'),
                 loading: _busy,
                 onPressed: _busy ? null : _submit,
               ),
@@ -204,22 +232,29 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                     Expanded(
                       child: Text(
                         _status == 'approved' || _status == 'completed'
-                            ? 'টাস্ক অনুমোদিত! Reward ওয়ালেটে যোগ হয়েছে।'
-                            : 'জমা হয়েছে — Admin-এর যাচাইয়ের অপেক্ষায়। অনুমোদন হলেই reward পাবেন।',
+                            ? lang.t(
+                                'টাস্ক অনুমোদিত হয়েছে। রিওয়ার্ড আপনার ওয়ালেটে যোগ হয়েছে।',
+                                'Task approved. The reward has been added to your wallet.')
+                            : lang.t(
+                                'জমা দেওয়া হয়েছে — Admin-এর যাচাইয়ের অপেক্ষায় আছে। অনুমোদিত হলেই রিওয়ার্ড পাবেন।',
+                                'Submitted — awaiting admin review. You will receive the reward once it is approved.'),
                       ),
                     ),
                   ],
                 ),
               ),
             const SizedBox(height: 14),
-            const Row(
+            Row(
               children: [
-                Icon(Icons.shield_outlined, color: AppColors.green, size: 18),
-                SizedBox(width: 6),
+                const Icon(Icons.shield_outlined,
+                    color: AppColors.green, size: 18),
+                const SizedBox(width: 6),
                 Expanded(
                   child: Text(
-                    'আপনার কাজ CART3R-এর সঙ্গে ১০০% নিরাপদ ও সুরক্ষিত।',
-                    style: TextStyle(color: AppColors.textMuted, fontSize: 12.5),
+                    lang.t('আপনার কাজ ও তথ্য CART3R-এ নিরাপদে সংরক্ষিত থাকে।',
+                        'Your work and information are stored securely with CART3R.'),
+                    style: const TextStyle(
+                        color: AppColors.textMuted, fontSize: 12.5),
                   ),
                 ),
               ],

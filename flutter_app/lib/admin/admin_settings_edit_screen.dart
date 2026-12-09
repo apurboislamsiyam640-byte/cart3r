@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -92,7 +93,8 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _appNotice.text = s['app_notice_text']?.toString() ?? '';
       _supportWhatsapp.text = s['support_whatsapp']?.toString() ?? '';
       _supportTelegram.text = s['support_telegram']?.toString() ?? '';
-      _comingSoon.text = s['coming_soon_text']?.toString() ?? 'শীঘ্রই আসছে';
+      _comingSoon.text = s['coming_soon_text']?.toString() ??
+          context.read<LanguageController>().t('শীঘ্রই আসছে', 'Coming Soon');
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
     } finally {
@@ -101,14 +103,22 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
   }
 
   String? _moneyValidator(String? v) {
+    final lang = context.read<LanguageController>();
     final n = double.tryParse((v ?? '').trim());
-    if (n == null || n < 0) return 'সঠিক টাকার পরিমাণ দিন (০ বা তার বেশি)';
+    if (n == null || n < 0) {
+      return lang.t('সঠিক টাকার পরিমাণ দিন (০ বা তার বেশি)',
+          'Please enter a valid amount (0 or more)');
+    }
     return null;
   }
 
   String? _countValidator(String? v) {
+    final lang = context.read<LanguageController>();
     final n = int.tryParse((v ?? '').trim());
-    if (n == null || n < 0) return '০ বা তার বেশি একটি সংখ্যা দিন';
+    if (n == null || n < 0) {
+      return lang.t(
+          '০ বা তার বেশি একটি সংখ্যা দিন', 'Please enter a number (0 or more)');
+    }
     return null;
   }
 
@@ -130,8 +140,12 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
         'coming_soon_text': _comingSoon.text.trim(),
       });
       if (mounted) {
-        showMessage(context,
-            'সেটিংস সেভ হয়েছে। অ্যাপ আপডেট ছাড়াই সবার অ্যাপে নতুন মান দেখাবে।');
+        final lang = context.read<LanguageController>();
+        showMessage(
+            context,
+            lang.t(
+                'সেটিংস সফলভাবে সংরক্ষিত হয়েছে। নতুন মানগুলো অ্যাপ আপডেট ছাড়াই সব ইউজারের অ্যাপে দেখা যাবে।',
+                'Settings saved successfully. The new values will appear in every user\'s app without an app update.'));
       }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
@@ -187,8 +201,10 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('সব সেটিংস এডিট')),
+      appBar:
+          AppBar(title: Text(lang.t('সব সেটিংস সম্পাদনা', 'Edit All Settings'))),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -199,66 +215,95 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const GlassCard(
+                      GlassCard(
                         child: Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(Icons.info_outline,
+                            const Icon(Icons.info_outline,
                                 color: AppColors.electricBlue),
-                            SizedBox(width: 10),
+                            const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'এখানে যা বদলাবেন, তা সার্ভারে সেভ হবে এবং অ্যাপ '
-                                'আপডেট ছাড়াই সব ইউজারের অ্যাপে বদলে যাবে। শুধু '
-                                'অ্যাপের ডিজাইন বা নতুন ফিচার বদলাতে নতুন APK লাগবে।',
-                                style: TextStyle(height: 1.5),
+                                lang.t(
+                                    'এখানে যা পরিবর্তন করবেন, তা সার্ভারে সংরক্ষিত হবে এবং অ্যাপ আপডেট ছাড়াই সব ইউজারের অ্যাপে প্রতিফলিত হবে। শুধুমাত্র অ্যাপের ডিজাইন পরিবর্তন বা নতুন ফিচার যোগ করতে নতুন APK প্রয়োজন হবে।',
+                                    'Everything you change here is saved on the server and reflected in every user\'s app without an app update. A new APK is needed only to change the app\'s design or add new features.'),
+                                style: const TextStyle(height: 1.5),
                               ),
                             ),
                           ],
                         ),
                       ),
                       const SizedBox(height: 18),
-                      _sectionTitle('টাকার অঙ্ক'),
-                      _moneyField(_welcomeBonus, 'ওয়েলকাম বোনাস',
+                      _sectionTitle(lang.t('অর্থের পরিমাণ', 'Amounts')),
+                      _moneyField(
+                          _welcomeBonus,
+                          lang.t('ওয়েলকাম বোনাস', 'Welcome Bonus'),
                           Icons.celebration_outlined),
-                      _moneyField(_referralBonus, 'রেফারেল বোনাস (প্রতি রেফারে)',
+                      _moneyField(
+                          _referralBonus,
+                          lang.t('রেফারেল বোনাস (প্রতি রেফারেলে)',
+                              'Referral Bonus (per referral)'),
                           Icons.share_outlined),
-                      _moneyField(_taskReward, 'ডিফল্ট টাস্ক রিওয়ার্ড',
+                      _moneyField(
+                          _taskReward,
+                          lang.t('ডিফল্ট টাস্ক রিওয়ার্ড', 'Default Task Reward'),
                           Icons.task_alt_outlined),
-                      _moneyField(_minWithdraw, 'সর্বনিম্ন উইথড্র',
+                      _moneyField(
+                          _minWithdraw,
+                          lang.t('সর্বনিম্ন উইথড্র', 'Minimum Withdrawal'),
                           Icons.payments_outlined),
-                      _moneyField(_dailyBonus, 'ডেইলি বোনাস (০ = বন্ধ)',
+                      _moneyField(
+                          _dailyBonus,
+                          lang.t('ডেইলি বোনাস (০ = বন্ধ)', 'Daily Bonus (0 = off)'),
                           Icons.card_giftcard_outlined),
-                      _sectionTitle('নিয়ম'),
+                      _sectionTitle(lang.t('নিয়ম', 'Rules')),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),
                         child: TextFormField(
                           controller: _minReferrals,
                           keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'উইথড্র করতে কমপক্ষে কতজন রেফার লাগবে',
-                            prefixIcon: Icon(Icons.group_add_outlined),
-                            suffixText: 'জন',
+                          decoration: InputDecoration(
+                            labelText: lang.t(
+                                'উইথড্র করতে ন্যূনতম প্রয়োজনীয় রেফারেল সংখ্যা',
+                                'Minimum referrals required to withdraw'),
+                            prefixIcon:
+                                const Icon(Icons.group_add_outlined),
+                            suffixText: lang.t('জন', 'people'),
                           ),
                           validator: _countValidator,
                         ),
                       ),
-                      _sectionTitle('লেখা ও সাপোর্ট'),
-                      _textField(_homeBanner, 'Home ব্যানারের লেখা',
+                      _sectionTitle(lang.t('লেখা ও সাপোর্ট', 'Texts & Support')),
+                      _textField(
+                          _homeBanner,
+                          lang.t('হোম ব্যানারের লেখা', 'Home Banner Text'),
                           Icons.campaign_outlined,
-                          maxLines: 2, hint: 'খালি রাখলে ব্যানার দেখাবে না'),
-                      _textField(_appNotice, 'নোটিশের লেখা',
+                          maxLines: 2,
+                          hint: lang.t('খালি রাখলে ব্যানার দেখানো হবে না',
+                              'Leave empty to hide the banner')),
+                      _textField(
+                          _appNotice,
+                          lang.t('নোটিশের লেখা', 'Notice Text'),
                           Icons.notifications_outlined,
-                          maxLines: 2, hint: 'খালি রাখলে নোটিশ দেখাবে না'),
-                      _textField(_supportWhatsapp, 'সাপোর্ট WhatsApp নম্বর',
+                          maxLines: 2,
+                          hint: lang.t('খালি রাখলে নোটিশ দেখানো হবে না',
+                              'Leave empty to hide the notice')),
+                      _textField(
+                          _supportWhatsapp,
+                          lang.t('সাপোর্ট WhatsApp নম্বর', 'Support WhatsApp Number'),
                           Icons.chat_outlined),
-                      _textField(_supportTelegram, 'সাপোর্ট Telegram (আইডি/লিংক)',
+                      _textField(
+                          _supportTelegram,
+                          lang.t('সাপোর্ট Telegram (আইডি/লিংক)',
+                              'Support Telegram (ID/link)'),
                           Icons.send_outlined),
-                      _textField(_comingSoon, 'Coming Soon লেখা',
+                      _textField(
+                          _comingSoon,
+                          lang.t('“শীঘ্রই আসছে” লেখা', 'Coming Soon Text'),
                           Icons.rocket_launch_outlined),
                       const SizedBox(height: 8),
                       GradientButton(
-                        label: 'সেভ করুন',
+                        label: lang.t('সেভ করুন', 'Save'),
                         loading: _saving,
                         onPressed: _saving ? null : _save,
                       ),

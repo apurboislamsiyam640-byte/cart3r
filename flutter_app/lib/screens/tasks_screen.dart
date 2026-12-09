@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/task_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -8,8 +9,10 @@ import '../widgets/coming_soon_card.dart';
 import '../widgets/common_widgets.dart';
 import 'task_details_screen.dart';
 
-/// Available Tasks list. Only Data Entry tasks are live; other categories
-/// appear as animated Coming Soon cards.
+/// Available Tasks, laid out after the approved design sample: header,
+/// filter chips (All / Active / Completed), search bar, a featured neon
+/// task card with a big Start button, then the remaining task rows and
+/// the Coming Soon categories. Only Data Entry tasks are live.
 class TasksScreen extends StatefulWidget {
   /// True when pushed as its own page (from Home) instead of a tab.
   final bool standalone;
@@ -23,7 +26,8 @@ class _TasksScreenState extends State<TasksScreen> {
   List<AppTask> _tasks = const [];
   bool _loading = true;
   String? _error;
-  TaskCategory? _filter; // null = all live tasks
+  String _filter = 'all'; // all | active | completed
+  String _query = '';
 
   @override
   void initState() {
@@ -54,43 +58,98 @@ class _TasksScreenState extends State<TasksScreen> {
     }
   }
 
+  bool _matches(AppTask t) {
+    final done = t.myStatus == 'submitted' ||
+        t.myStatus == 'approved' ||
+        t.myStatus == 'completed';
+    if (_filter == 'active' && done) return false;
+    if (_filter == 'completed' && !done) return false;
+    if (_query.isNotEmpty &&
+        !t.title.toLowerCase().contains(_query.toLowerCase())) {
+      return false;
+    }
+    return true;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final live = _tasks
-        .where((t) => t.category.isLive)
-        .where((t) => _filter == null || t.category == _filter)
-        .toList();
+    final lang = context.watch<LanguageController>();
+    final live =
+        _tasks.where((t) => t.category.isLive).where(_matches).toList();
+    final featured = live.isNotEmpty ? live.first : null;
+    final rest = live.length > 1 ? live.sublist(1) : <AppTask>[];
 
     final content = SafeArea(
       child: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
             child: Row(
               children: [
-                const Expanded(
-                  child: Text('উপলব্ধ টাস্ক',
-                      style:
-                          TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+                if (widget.standalone)
+                  IconButton(
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(lang.t('উপলব্ধ টাস্ক', 'Available Tasks'),
+                          style: const TextStyle(
+                              fontSize: 20, fontWeight: FontWeight.w800)),
+                      Text(
+                        lang.t('টাস্ক সম্পন্ন করুন ও টাকা আয় করুন',
+                            'Complete tasks & earn money'),
+                        style: const TextStyle(
+                            color: AppColors.textMuted, fontSize: 12.5),
+                      ),
+                    ],
+                  ),
                 ),
-                IconButton(
-                    onPressed: _load, icon: const Icon(Icons.refresh)),
+                Container(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: Colors.white.withOpacity(0.07),
+                    border:
+                        Border.all(color: Colors.white.withOpacity(0.16)),
+                  ),
+                  child: IconButton(
+                      onPressed: _load, icon: const Icon(Icons.refresh)),
+                ),
               ],
             ),
           ),
-          SizedBox(
-            height: 40,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+          const SizedBox(height: 10),
+          // ---- Filter chips: selected = gradient filled ----
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Row(
               children: [
-                _chip('সব', _filter == null, () => setState(() => _filter = null)),
-                _chip('ডাটা এন্ট্রি', _filter == TaskCategory.dataEntry,
-                    () => setState(() => _filter = TaskCategory.dataEntry)),
+                _chip(lang.t('সব', 'All'), _filter == 'all',
+                    () => setState(() => _filter = 'all')),
+                _chip(lang.t('সক্রিয়', 'Active'), _filter == 'active',
+                    () => setState(() => _filter = 'active')),
+                _chip(lang.t('সম্পন্ন', 'Completed'), _filter == 'completed',
+                    () => setState(() => _filter = 'completed')),
               ],
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 12),
+          // ---- Search bar ----
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TextField(
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: lang.t('টাস্ক খুঁজুন...', 'Search tasks...'),
+                prefixIcon: const Icon(Icons.search),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
           Expanded(
             child: _loading
                 ? const Center(child: CircularProgressIndicator())
@@ -102,52 +161,68 @@ class _TasksScreenState extends State<TasksScreen> {
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView(
-                          padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                           children: [
                             if (live.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.symmetric(vertical: 24),
+                              Padding(
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 24),
                                 child: EmptyState(
                                   icon: Icons.assignment_outlined,
-                                  message:
-                                      'এখন কোনো ডাটা এন্ট্রি টাস্ক নেই। নতুন টাস্ক এলে নোটিফিকেশন পাবেন।',
+                                  message: lang.t(
+                                      'এখন কোনো ডাটা এন্ট্রি টাস্ক নেই। নতুন টাস্ক এলে নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
+                                      'No data entry task is available right now. You will be notified when a new task arrives.'),
                                 ),
                               ),
-                            for (final task in live) _TaskTile(task: task),
-                            const SizedBox(height: 10),
-                            const Text('অন্যান্য টাস্কের ধরন',
-                                style: TextStyle(
+                            if (featured != null)
+                              _FeaturedTaskCard(task: featured),
+                            for (final task in rest) _TaskTile(task: task),
+                            const SizedBox(height: 12),
+                            Text(lang.t('অন্যান্য টাস্কের ধরন', 'More Task Types'),
+                                style: const TextStyle(
                                     fontSize: 15, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 10),
-                            GridView.count(
-                              crossAxisCount: 2,
-                              shrinkWrap: true,
-                              physics: const NeverScrollableScrollPhysics(),
-                              crossAxisSpacing: 12,
-                              mainAxisSpacing: 12,
-                              childAspectRatio: 1.45,
-                              children: const [
-                                ComingSoonCard(
-                                  category: TaskCategory.survey,
-                                  icon: Icons.fact_check,
-                                  color: AppColors.green,
-                                ),
-                                ComingSoonCard(
-                                  category: TaskCategory.video,
-                                  icon: Icons.play_circle_fill,
-                                  color: AppColors.pink,
-                                ),
-                                ComingSoonCard(
-                                  category: TaskCategory.appInstall,
-                                  icon: Icons.download,
-                                  color: AppColors.orange,
-                                ),
-                                ComingSoonCard(
-                                  category: TaskCategory.imageTagging,
-                                  icon: Icons.image,
-                                  color: AppColors.cyan,
-                                ),
-                              ],
+                            const ComingSoonRow(
+                              category: TaskCategory.survey,
+                              icon: Icons.fact_check,
+                              color: AppColors.green,
+                            ),
+                            const ComingSoonRow(
+                              category: TaskCategory.video,
+                              icon: Icons.play_circle_fill,
+                              color: AppColors.pink,
+                            ),
+                            const ComingSoonRow(
+                              category: TaskCategory.appInstall,
+                              icon: Icons.download,
+                              color: AppColors.orange,
+                            ),
+                            const ComingSoonRow(
+                              category: TaskCategory.imageTagging,
+                              icon: Icons.image,
+                              color: AppColors.cyan,
+                            ),
+                            const SizedBox(height: 6),
+                            GlassCard(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 14, vertical: 12),
+                              child: Row(
+                                children: [
+                                  const Icon(Icons.shield_outlined,
+                                      color: AppColors.electricBlue, size: 20),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Text(
+                                      lang.t(
+                                          'নতুন টাস্ক যোগ হলেই নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
+                                          'You will get a notification whenever a new task is added.'),
+                                      style: const TextStyle(
+                                          color: AppColors.textMuted,
+                                          fontSize: 12.5),
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                         ),
@@ -158,20 +233,182 @@ class _TasksScreenState extends State<TasksScreen> {
     );
 
     if (!widget.standalone) return content;
-    return GradientScaffold(
-      appBar: AppBar(title: const Text('উপলব্ধ টাস্ক')),
-      body: content,
-    );
+    return GradientScaffold(body: content);
   }
 
   Widget _chip(String label, bool selected, VoidCallback onTap) {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
-      child: ChoiceChip(
-        label: Text(label),
-        selected: selected,
-        onSelected: (_) => onTap(),
-        selectedColor: AppColors.purple,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.primaryGradient : null,
+            color: selected ? null : Colors.white.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+                color: selected
+                    ? Colors.transparent
+                    : Colors.white.withOpacity(0.18)),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : AppColors.textMuted)),
+        ),
+      ),
+    );
+  }
+}
+
+/// Big neon featured card for the first available task (sample style).
+class _FeaturedTaskCard extends StatelessWidget {
+  final AppTask task;
+  const _FeaturedTaskCard({required this.task});
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.purple.withOpacity(0.40),
+              blurRadius: 22,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: GlassCard(
+          gradient: AppColors.balanceGradient,
+          radius: 22,
+          padding: const EdgeInsets.all(18),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const IconTile(
+                    icon: Icons.description,
+                    color: AppColors.electricBlue,
+                    size: 52,
+                    iconSize: 26,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(task.title,
+                            style: const TextStyle(
+                                fontSize: 16.5, fontWeight: FontWeight.w800)),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: const BoxDecoration(
+                                  color: AppColors.green,
+                                  shape: BoxShape.circle),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(lang.t('সক্রিয়', 'Active'),
+                                style: const TextStyle(
+                                    color: AppColors.green,
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700)),
+                          ],
+                        ),
+                        if (task.estimatedMinutes > 0) ...[
+                          const SizedBox(height: 3),
+                          Text(
+                            lang.t('সহজ • প্রায় ${task.estimatedMinutes} মিনিট',
+                                'Easy • about ${task.estimatedMinutes} min'),
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 12.5),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (task.myStatus != null)
+                    StatusPill(
+                      label: _statusBn(task.myStatus!),
+                      color: task.myStatus == 'approved' ||
+                              task.myStatus == 'completed'
+                          ? AppColors.green
+                          : AppColors.orange,
+                    ),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.28),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Colors.white.withOpacity(0.14)),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(lang.t('পুরস্কার', 'Reward'),
+                              style: const TextStyle(
+                                  color: Colors.white60, fontSize: 12)),
+                          Text(formatTaka(task.reward),
+                              style: const TextStyle(
+                                  fontSize: 19, fontWeight: FontWeight.w900)),
+                        ],
+                      ),
+                    ),
+                    Container(
+                        width: 1,
+                        height: 34,
+                        color: Colors.white.withOpacity(0.18)),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(lang.t('সময় লাগবে', 'Time Needed'),
+                              style: const TextStyle(
+                                  color: Colors.white60, fontSize: 12)),
+                          Text(
+                            task.estimatedMinutes > 0
+                                ? lang.t('${task.estimatedMinutes} মিনিট',
+                                    '${task.estimatedMinutes} min')
+                                : '—',
+                            style: const TextStyle(
+                                fontSize: 19, fontWeight: FontWeight.w900),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              GradientButton(
+                label: lang.t('শুরু করুন', 'Start'),
+                icon: Icons.arrow_forward,
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => TaskDetailsScreen(task: task))),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -190,15 +427,11 @@ class _TaskTile extends StatelessWidget {
             builder: (_) => TaskDetailsScreen(task: task))),
         child: Row(
           children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: AppColors.electricBlue.withOpacity(0.16),
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: const Icon(Icons.edit_note,
-                  color: AppColors.electricBlue, size: 28),
+            const IconTile(
+              icon: Icons.edit_note,
+              color: AppColors.electricBlue,
+              size: 48,
+              iconSize: 24,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -217,7 +450,7 @@ class _TaskTile extends StatelessWidget {
                     children: [
                       Text(formatTaka(task.reward),
                           style: const TextStyle(
-                              color: Color(0xFFFFC93C),
+                              color: AppColors.gold,
                               fontWeight: FontWeight.w800)),
                       if (task.estimatedMinutes > 0) ...[
                         const SizedBox(width: 10),

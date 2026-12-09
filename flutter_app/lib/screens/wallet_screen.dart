@@ -1,11 +1,91 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/wallet_model.dart';
+import '../models/withdrawal_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'withdraw_screen.dart';
+
+/// Brand colours for the payment-method tiles (white tiles, like the
+/// design sample's My Wallet screen).
+Color methodBrandColor(WithdrawMethod method) => switch (method) {
+      WithdrawMethod.bkash => const Color(0xFFE2136E),
+      WithdrawMethod.nagad => const Color(0xFFEE4023),
+      WithdrawMethod.rocket => const Color(0xFF8C3494),
+    };
+
+String methodShortName(WithdrawMethod method) => switch (method) {
+      WithdrawMethod.bkash => 'bKash',
+      WithdrawMethod.nagad => 'Nagad',
+      WithdrawMethod.rocket => 'Rocket',
+    };
+
+/// White payment-method tile with the brand wordmark as styled text
+/// (no external logo images), as in the sample. [selected] adds the
+/// neon blue→purple border.
+class MethodTile extends StatelessWidget {
+  final WithdrawMethod method;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  const MethodTile({
+    super.key,
+    required this.method,
+    this.selected = false,
+    this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final color = methodBrandColor(method);
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: Column(
+        children: [
+          Container(
+            height: 62,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(16),
+              border: selected
+                  ? Border.all(color: AppColors.electricBlue, width: 2.2)
+                  : null,
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.purple.withOpacity(0.55),
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
+                      ),
+                    ]
+                  : null,
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              methodShortName(method),
+              style: TextStyle(
+                color: color,
+                fontSize: 17,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(methodShortName(method),
+              style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: selected ? Colors.white : AppColors.textMuted)),
+        ],
+      ),
+    );
+  }
+}
 
 /// My Wallet: balances (incl. a clear Welcome Bonus breakdown), totals and
 /// the full transaction history. All figures come from the server — the
@@ -62,6 +142,7 @@ class _WalletScreenState extends State<WalletScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     final w = _wallet;
     final filtered = _transactions.where((t) {
       if (_filter == 'earned') return t.isCredit;
@@ -80,10 +161,35 @@ class _WalletScreenState extends State<WalletScreen> {
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: [
-                      const Center(
-                        child: Text('আমার ওয়ালেট',
-                            style: TextStyle(
-                                fontSize: 20, fontWeight: FontWeight.w800)),
+                      Row(
+                        children: [
+                          if (widget.standalone)
+                            IconButton(
+                              icon: const Icon(Icons.arrow_back),
+                              onPressed: () => Navigator.of(context).pop(),
+                            ),
+                          Expanded(
+                            child: Text(
+                              lang.t('আমার ওয়ালেট', 'My Wallet'),
+                              textAlign: widget.standalone
+                                  ? TextAlign.left
+                                  : TextAlign.center,
+                              style: const TextStyle(
+                                  fontSize: 20, fontWeight: FontWeight.w800),
+                            ),
+                          ),
+                          Container(
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: Colors.white.withOpacity(0.07),
+                              border: Border.all(
+                                  color: Colors.white.withOpacity(0.16)),
+                            ),
+                            child: IconButton(
+                                onPressed: _load,
+                                icon: const Icon(Icons.history)),
+                          ),
+                        ],
                       ),
                       const SizedBox(height: 14),
                       GlassCard(
@@ -145,9 +251,9 @@ class _WalletScreenState extends State<WalletScreen> {
                         children: [
                           Expanded(
                             child: _StatCard(
-                              icon: Icons.check_circle,
+                              icon: Icons.arrow_upward,
                               color: AppColors.green,
-                              label: 'মোট তোলা হয়েছে',
+                              label: lang.t('মোট তোলা হয়েছে', 'Withdrawn'),
                               value: formatTaka(w?.totalWithdrawn ?? 0),
                             ),
                           ),
@@ -155,8 +261,8 @@ class _WalletScreenState extends State<WalletScreen> {
                           Expanded(
                             child: _StatCard(
                               icon: Icons.schedule,
-                              color: AppColors.electricBlue,
-                              label: 'পেন্ডিং',
+                              color: AppColors.orange,
+                              label: lang.t('পেন্ডিং', 'Pending'),
                               value: formatTaka(w?.pendingBalance ?? 0),
                             ),
                           ),
@@ -177,9 +283,34 @@ class _WalletScreenState extends State<WalletScreen> {
                           ],
                         ),
                       ),
+                      const SizedBox(height: 18),
+                      Text(lang.t('উইথড্র মাধ্যম', 'Withdraw Method'),
+                          style: const TextStyle(
+                              fontSize: 15, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 10),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          for (var i = 0;
+                              i < WithdrawMethod.values.length;
+                              i++) ...[
+                            if (i > 0) const SizedBox(width: 12),
+                            Expanded(
+                              child: MethodTile(
+                                method: WithdrawMethod.values[i],
+                                onTap: () => Navigator.of(context)
+                                    .push(MaterialPageRoute(
+                                        builder: (_) =>
+                                            const WithdrawScreen()))
+                                    .then((_) => _load()),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
                       const SizedBox(height: 16),
                       GradientButton(
-                        label: 'উইথড্র রিকোয়েস্ট করুন',
+                        label: lang.t('এখনই উইথড্র করুন', 'Withdraw Now'),
                         icon: Icons.arrow_forward,
                         onPressed: () => Navigator.of(context)
                             .push(MaterialPageRoute(
@@ -213,10 +344,7 @@ class _WalletScreenState extends State<WalletScreen> {
     );
 
     if (!widget.standalone) return content;
-    return GradientScaffold(
-      appBar: AppBar(title: const Text('আমার ওয়ালেট')),
-      body: content,
-    );
+    return GradientScaffold(body: content);
   }
 
   Widget _filterChip(String label, String value) {
@@ -250,8 +378,17 @@ class _StatCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: color),
-          const SizedBox(height: 8),
+          Container(
+            width: 38,
+            height: 38,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: color.withOpacity(0.18),
+              border: Border.all(color: color.withOpacity(0.55)),
+            ),
+            child: Icon(icon, color: color, size: 20),
+          ),
+          const SizedBox(height: 9),
           Text(label,
               style: const TextStyle(
                   color: AppColors.textMuted, fontSize: 12.5)),
@@ -297,16 +434,11 @@ class _TxTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            CircleAvatar(
-              backgroundColor: (tx.isCredit
-                      ? AppColors.green
-                      : AppColors.purpleBright)
-                  .withOpacity(0.18),
-              child: Icon(
-                tx.isCredit ? Icons.arrow_downward : Icons.arrow_upward,
-                color: tx.isCredit ? AppColors.green : AppColors.purpleBright,
-                size: 19,
-              ),
+            IconTile(
+              icon: _iconFor(tx),
+              color: tx.isCredit ? AppColors.green : AppColors.purpleBright,
+              size: 42,
+              iconSize: 20,
             ),
             const SizedBox(width: 12),
             Expanded(
@@ -322,12 +454,19 @@ class _TxTile extends StatelessWidget {
                 ],
               ),
             ),
-            Text(
-              '${tx.isCredit ? '+' : '−'} ${formatTaka(tx.amount.abs())}',
-              style: TextStyle(
-                fontWeight: FontWeight.w800,
-                color: tx.isCredit ? AppColors.green : AppColors.pink,
-              ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Text(
+                  '${tx.isCredit ? '+' : '−'} ${formatTaka(tx.amount.abs())}',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    color: tx.isCredit ? AppColors.green : AppColors.pink,
+                  ),
+                ),
+                const SizedBox(height: 5),
+                StatusPill(label: _statusBn(tx.status), color: _statusColor(tx.status)),
+              ],
             ),
           ],
         ),
@@ -337,10 +476,34 @@ class _TxTile extends StatelessWidget {
 
   String _titleBn(WalletTransaction tx) => switch (tx.type) {
         'welcome_bonus' => 'ওয়েলকাম বোনাস',
-        'task_reward' => 'টাস্ক Reward',
+        'task_reward' => 'টাস্ক রিওয়ার্ড',
         'referral_bonus' => 'রেফারেল বোনাস',
         'daily_bonus' => 'ডেইলি বোনাস',
         'withdrawal' => 'উইথড্র',
         _ => tx.title.isEmpty ? 'লেনদেন' : tx.title,
+      };
+
+  IconData _iconFor(WalletTransaction tx) => switch (tx.type) {
+        'welcome_bonus' => Icons.card_giftcard,
+        'task_reward' => Icons.description,
+        'referral_bonus' => Icons.group,
+        'daily_bonus' => Icons.card_giftcard,
+        'withdrawal' => Icons.arrow_upward,
+        _ => tx.isCredit ? Icons.arrow_downward : Icons.arrow_upward,
+      };
+
+  String _statusBn(String status) => switch (status) {
+        'paid' => 'Paid',
+        'approved' => 'অনুমোদিত',
+        'completed' => 'সম্পন্ন',
+        'pending' => 'Pending',
+        'rejected' => 'বাতিল',
+        _ => status,
+      };
+
+  Color _statusColor(String status) => switch (status) {
+        'paid' || 'approved' || 'completed' => AppColors.green,
+        'rejected' => AppColors.danger,
+        _ => AppColors.orange,
       };
 }

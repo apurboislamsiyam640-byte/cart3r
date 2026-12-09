@@ -195,7 +195,7 @@ INSERT INTO app_settings (key, value) VALUES
   ('active_task_category', '"data_entry"'::jsonb), -- only Data Entry is live in v1
   ('home_banner_text', '""'::jsonb),               -- admin-editable home banner text ("" = hidden)
   ('app_notice_text', '""'::jsonb),                -- admin-editable notice text ("" = hidden)
-  ('support_whatsapp', '""'::jsonb),               -- admin-editable support WhatsApp number
+  ('support_whatsapp', '"+8801943857640"'::jsonb), -- admin-editable support WhatsApp number (owner: Siyam420)
   ('support_telegram', '""'::jsonb),               -- admin-editable support Telegram handle/link
   ('coming_soon_text', '"শীঘ্রই আসছে"'::jsonb),     -- admin-editable Coming Soon label
   ('telegram_bot_token', '""'::jsonb),             -- server-side only, set via Admin Panel / env

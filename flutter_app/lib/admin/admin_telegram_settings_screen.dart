@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -48,8 +49,12 @@ class _AdminTelegramSettingsScreenState
         // Clear the form immediately — the token must not linger in the app.
         _token.clear();
         _chatId.clear();
-        showMessage(context,
-            'Telegram সেটিংস সার্ভারে সেভ হয়েছে। এখন থেকে অ্যাপের খবর আপনার Telegram-এ যাবে।');
+        final lang = context.read<LanguageController>();
+        showMessage(
+            context,
+            lang.t(
+                'Telegram সেটিংস সার্ভারে সংরক্ষিত হয়েছে। এখন থেকে অ্যাপের সব গুরুত্বপূর্ণ খবর আপনার Telegram-এ পাঠানো হবে।',
+                'Telegram settings have been saved on the server. Important app updates will now be sent to your Telegram.'));
       }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
@@ -60,8 +65,9 @@ class _AdminTelegramSettingsScreenState
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('Telegram সেটিংস')),
+      appBar: AppBar(title: Text(lang.t('Telegram সেটিংস', 'Telegram Settings'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -70,20 +76,19 @@ class _AdminTelegramSettingsScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const GlassCard(
+                GlassCard(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(Icons.info_outline,
+                      const Icon(Icons.info_outline,
                           color: AppColors.electricBlue),
-                      SizedBox(width: 10),
+                      const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          'এখানে দেওয়া Bot Token ও Chat ID শুধু সার্ভারে সেভ হবে — '
-                          'অ্যাপে বা ইউজারদের ফোনে থাকবে না। নতুন ইউজার, টাস্ক জমা, '
-                          'উইথড্র রিকোয়েস্ট ও সন্দেহজনক লগইনের খবর সার্ভার থেকে '
-                          'আপনার Telegram-এ পাঠানো হবে।',
-                          style: TextStyle(height: 1.5),
+                          lang.t(
+                              'এখানে দেওয়া Bot Token ও Chat ID শুধুমাত্র সার্ভারে সংরক্ষিত হবে — অ্যাপে বা কোনো ইউজারের ফোনে থাকবে না। নতুন রেজিস্ট্রেশন, টাস্ক জমা, উইথড্র অনুরোধ ও সন্দেহজনক লগইনের খবর সার্ভার থেকে সরাসরি আপনার Telegram-এ পাঠানো হবে।',
+                              'The Bot Token and Chat ID you enter here are stored only on the server — never in the app or on any user\'s phone. News of new registrations, task submissions, withdrawal requests and suspicious logins will be sent from the server directly to your Telegram.'),
+                          style: const TextStyle(height: 1.5),
                         ),
                       ),
                     ],
@@ -102,8 +107,9 @@ class _AdminTelegramSettingsScreenState
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Bot Token দিন' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? lang.t('Bot Token দিন', 'Please enter the Bot Token')
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
@@ -113,12 +119,13 @@ class _AdminTelegramSettingsScreenState
                     labelText: 'Telegram Chat ID',
                     prefixIcon: Icon(Icons.chat_outlined),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'Chat ID দিন' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? lang.t('Chat ID দিন', 'Please enter the Chat ID')
+                      : null,
                 ),
                 const SizedBox(height: 22),
                 GradientButton(
-                  label: 'সার্ভারে সেভ করুন',
+                  label: lang.t('সার্ভারে সেভ করুন', 'Save to Server'),
                   loading: _saving,
                   onPressed: _saving ? null : _save,
                 ),

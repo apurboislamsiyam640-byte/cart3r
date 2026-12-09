@@ -2,6 +2,102 @@ import 'package:flutter/material.dart';
 
 import '../models/task_model.dart';
 import '../theme/app_theme.dart';
+import 'common_widgets.dart';
+
+/// Shows the animated "শীঘ্রই আসছে" explanation dialog used by both the
+/// Coming Soon cards and the Coming Soon list rows.
+void showComingSoonDialog(
+  BuildContext context, {
+  required TaskCategory category,
+  required Color color,
+}) {
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.85, end: 1),
+      duration: const Duration(milliseconds: 260),
+      curve: Curves.easeOutBack,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
+      child: AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(Icons.rocket_launch, size: 44, color: color),
+            const SizedBox(height: 12),
+            Text('${category.labelBn} — শীঘ্রই আসছে!',
+                textAlign: TextAlign.center,
+                style:
+                    const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 8),
+            const Text(
+              'এই ধরনের টাস্ক এখনো চালু হয়নি। আপাতত শুধু ডাটা এন্ট্রি টাস্কই করা যাবে। চালু হলে নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('ঠিক আছে'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+/// List-row version of the Coming Soon card, matching the samples:
+/// icon tile, title, subtitle and a neon "Coming Soon" pill on the right.
+class ComingSoonRow extends StatelessWidget {
+  final TaskCategory category;
+  final IconData icon;
+  final Color color;
+  final String? subtitle;
+
+  const ComingSoonRow({
+    super.key,
+    required this.category,
+    required this.icon,
+    required this.color,
+    this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        onTap: () => showComingSoonDialog(context,
+            category: category, color: color),
+        child: Row(
+          children: [
+            IconTile(icon: icon, color: color, size: 44, iconSize: 22),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(category.labelBn,
+                      style: const TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700)),
+                  Text(subtitle ?? 'শীঘ্রই আসছে',
+                      style: const TextStyle(
+                          color: AppColors.textMuted, fontSize: 12)),
+                ],
+              ),
+            ),
+            const ShimmerBadge(),
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// Animated "Coming Soon" category card.
 ///
@@ -45,44 +141,8 @@ class _ComingSoonCardState extends State<ComingSoonCard>
   }
 
   void _showComingSoonMessage() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => TweenAnimationBuilder<double>(
-        tween: Tween(begin: 0.85, end: 1),
-        duration: const Duration(milliseconds: 260),
-        curve: Curves.easeOutBack,
-        builder: (context, scale, child) =>
-            Transform.scale(scale: scale, child: child),
-        child: AlertDialog(
-          backgroundColor: AppColors.navyCard,
-          shape:
-              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.rocket_launch, size: 44, color: widget.color),
-              const SizedBox(height: 12),
-              Text('${widget.category.labelBn} — শীঘ্রই আসছে!',
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(
-                      fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              const Text(
-                'এই টাস্কের ধরনটি এখনো চালু হয়নি। আপাতত শুধু ডাটা এন্ট্রি টাস্কই করা যাবে। চালু হলে নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(ctx).pop(),
-              child: const Text('ঠিক আছে'),
-            ),
-          ],
-        ),
-      ),
-    );
+    showComingSoonDialog(context,
+        category: widget.category, color: widget.color);
   }
 
   @override
@@ -194,14 +254,21 @@ class _ShimmerBadgeState extends State<ShimmerBadge>
                 end: Alignment.centerRight,
               ),
             ),
-            child: const Text(
-              'শীঘ্রই আসছে • Coming Soon',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 10.5,
-                fontWeight: FontWeight.w800,
-                shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
-              ),
+            child: const Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.schedule, size: 12, color: Colors.white),
+                SizedBox(width: 4),
+                Text(
+                  'শীঘ্রই আসছে',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w800,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 3)],
+                  ),
+                ),
+              ],
             ),
           ),
         );

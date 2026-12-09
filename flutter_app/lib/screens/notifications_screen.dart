@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/app_notification.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -52,8 +53,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('নোটিফিকেশন')),
+      appBar: AppBar(title: Text(lang.t('নোটিফিকেশন', 'Notifications'))),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -61,9 +63,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ? EmptyState(
                     icon: Icons.cloud_off, message: _error!, onRetry: _load)
                 : _items.isEmpty
-                    ? const EmptyState(
+                    ? EmptyState(
                         icon: Icons.notifications_off_outlined,
-                        message: 'এখনো কোনো নোটিফিকেশন নেই।')
+                        message: lang.t('এখনো কোনো নোটিফিকেশন নেই।',
+                            'You have no notifications yet.'))
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView.builder(

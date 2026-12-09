@@ -1,13 +1,15 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
-/// Permission Manager (Settings → পারমিশন ম্যানেজার).
+/// Permission Manager (Settings → Permission Manager).
 ///
-/// Every permission is explained in big, clear Bengali BEFORE anything is
+/// Every permission is explained in clear language BEFORE anything is
 /// requested, and each is asked for only when it is actually needed.
 /// The app works without any of them (except internet, which is built in).
 ///
@@ -48,11 +50,14 @@ class _PermissionManagerScreenState extends State<PermissionManagerScreen> {
     await _refresh();
   }
 
-  String _statusBn(PermissionStatus? status) {
-    if (status == null) return 'জানা যাচ্ছে...';
-    if (status.isGranted) return 'Allowed';
-    if (status.isPermanentlyDenied) return 'Not Allowed (সেটিংস থেকে দিন)';
-    return 'Not Allowed';
+  String _statusLabel(LanguageController lang, PermissionStatus? status) {
+    if (status == null) return lang.t('যাচাই করা হচ্ছে…', 'Checking…');
+    if (status.isGranted) return lang.t('অনুমতি দেওয়া হয়েছে', 'Allowed');
+    if (status.isPermanentlyDenied) {
+      return lang.t('অনুমতি দেওয়া হয়নি (সেটিংস থেকে চালু করুন)',
+          'Not allowed (enable it from Settings)');
+    }
+    return lang.t('অনুমতি দেওয়া হয়নি', 'Not Allowed');
   }
 
   Color _statusColor(PermissionStatus? status) =>
@@ -60,89 +65,100 @@ class _PermissionManagerScreenState extends State<PermissionManagerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('পারমিশন ম্যানেজার')),
+      appBar: AppBar(title: Text(lang.t('পারমিশন ম্যানেজার', 'Permission Manager'))),
       body: SafeArea(
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
-            const Text(
-              'কোন পারমিশন কেন লাগে — নিচে বড় করে বাংলায় বুঝিয়ে দেওয়া হলো। '
-              'পারমিশন না দিলেও অ্যাপের বাকি সব ফিচার ঠিকই চলবে।',
-              style: TextStyle(fontSize: 15, height: 1.5),
+            Text(
+              lang.t(
+                  'কোন পারমিশন কেন প্রয়োজন — নিচে সহজ ও পরিষ্কার ভাষায় বুঝিয়ে দেওয়া হলো। কোনো পারমিশন না দিলেও অ্যাপের বাকি সব ফিচার স্বাভাবিকভাবে চলবে।',
+                  'Why each permission is needed is explained below in clear language. The app\'s other features work normally even if you do not grant a permission.'),
+              style: const TextStyle(fontSize: 15, height: 1.5),
             ),
             const SizedBox(height: 16),
             _PermissionCard(
               icon: Icons.notifications_active_outlined,
-              title: 'নোটিফিকেশন',
-              explanation:
-                  'নতুন টাস্ক এলে, টাস্ক অনুমোদন হলে, টাকা পেলে বা গুরুত্বপূর্ণ ঘোষণা থাকলে আপনাকে জানানোর জন্য।',
-              statusLabel: _statusBn(_notification),
+              title: lang.t('নোটিফিকেশন', 'Notifications'),
+              explanation: lang.t(
+                  'নতুন টাস্ক এলে, টাস্ক অনুমোদিত হলে, অর্থ প্রদান সম্পন্ন হলে কিংবা গুরুত্বপূর্ণ কোনো ঘোষণা থাকলে আপনাকে জানানোর জন্য এই পারমিশন প্রয়োজন।',
+                  'This permission is used to notify you about new tasks, task approvals, completed payments and important announcements.'),
+              statusLabel: _statusLabel(lang, _notification),
               statusColor: _statusColor(_notification),
               actionLabel: (_notification?.isGranted ?? false)
                   ? null
-                  : 'Allow করুন',
+                  : lang.t('অনুমতি দিন', 'Allow'),
               onAction: (_notification?.isGranted ?? false)
                   ? null
                   : () => _request(Permission.notification),
             ),
             _PermissionCard(
               icon: Icons.camera_alt_outlined,
-              title: 'ক্যামেরা',
-              explanation:
-                  'আপনি চাইলে টাস্কের প্রমাণ হিসেবে ছবি তোলার জন্য। শুধু তখনই চাওয়া হবে, যখন আপনি নিজে ছবি তুলতে যাবেন।',
-              statusLabel: _statusBn(_camera),
+              title: lang.t('ক্যামেরা', 'Camera'),
+              explanation: lang.t(
+                  'টাস্কের প্রমাণ হিসেবে ছবি তুলতে চাইলে ক্যামেরা প্রয়োজন হয়। পারমিশনটি শুধু তখনই চাওয়া হবে, যখন আপনি নিজে ছবি তুলতে যাবেন।',
+                  'The camera is needed only if you choose to take a photo as proof of your work. It is requested only at the moment you decide to take a photo.'),
+              statusLabel: _statusLabel(lang, _camera),
               statusColor: _statusColor(_camera),
               actionLabel:
-                  (_camera?.isGranted ?? false) ? null : 'Allow করুন',
+                  (_camera?.isGranted ?? false) ? null : lang.t('অনুমতি দিন', 'Allow'),
               onAction: (_camera?.isGranted ?? false)
                   ? null
                   : () => _request(Permission.camera),
             ),
             _PermissionCard(
               icon: Icons.folder_open_outlined,
-              title: 'ফাইল আপলোড',
-              explanation:
-                  'টাস্কের প্রমাণ হিসেবে ছবি বা ডকুমেন্ট যোগ করার জন্য Android-এর নিজস্ব ফাইল বাছাই ব্যবস্থা ব্যবহার করা হয়। এর জন্য আলাদা কোনো পারমিশন লাগে না — আপনি নিজে যে ফাইলটি বেছে দেবেন, শুধু সেটাই ব্যবহৃত হবে।',
-              statusLabel: 'Not Required (সিস্টেম পিকার)',
+              title: lang.t('ফাইল আপলোড', 'File Upload'),
+              explanation: lang.t(
+                  'টাস্কের প্রমাণ হিসেবে ছবি বা ডকুমেন্ট যোগ করতে Android-এর নিজস্ব ফাইল বাছাই ব্যবস্থা ব্যবহার করা হয়। এর জন্য আলাদা কোনো পারমিশন লাগে না — আপনি নিজে যে ফাইলটি বেছে দেবেন, শুধু সেটাই ব্যবহৃত হবে।',
+                  'To attach a photo or document as proof of your work, the app uses Android\'s built-in file picker. No separate permission is required — only the file you personally select is used.'),
+              statusLabel:
+                  lang.t('প্রয়োজন নেই (সিস্টেম পিকার)', 'Not required (system picker)'),
               statusColor: AppColors.green,
-              actionLabel: 'ফাইল বেছে দেখুন',
+              actionLabel: lang.t('ফাইল বেছে দেখুন', 'Try Choosing a File'),
               onAction: () async {
                 final result = await FilePicker.platform.pickFiles();
                 if (mounted && result != null && result.files.isNotEmpty) {
                   showMessage(
-                      context, 'বেছে নেওয়া হয়েছে: ${result.files.single.name}');
+                      context,
+                      lang.t('নির্বাচিত ফাইল: ${result.files.single.name}',
+                          'Selected file: ${result.files.single.name}'));
                 }
               },
             ),
-            const _PermissionCard(
+            _PermissionCard(
               icon: Icons.public,
-              title: 'ইন্টারনেট',
-              explanation:
-                  'লগইন, টাস্ক, Google Sheets এবং সার্ভারের সঙ্গে যোগাযোগের জন্য। এটি অ্যাপের সঙ্গেই থাকে, আলাদা করে Allow করতে হয় না।',
-              statusLabel: 'Allowed',
+              title: lang.t('ইন্টারনেট', 'Internet'),
+              explanation: lang.t(
+                  'লগইন, টাস্ক, Google Sheets এবং সার্ভারের সঙ্গে যোগাযোগের জন্য ইন্টারনেট প্রয়োজন। এটি অ্যাপের সঙ্গে স্বয়ংক্রিয়ভাবে থাকে, আলাদাভাবে অনুমতি দিতে হয় না।',
+                  'Internet access is required for sign-in, tasks, Google Sheets and communication with the server. It is included with the app and does not need a separate permission.'),
+              statusLabel: lang.t('চালু আছে', 'Enabled'),
               statusColor: AppColors.green,
             ),
-            const _PermissionCard(
+            _PermissionCard(
               icon: Icons.location_off_outlined,
-              title: 'লোকেশন',
-              explanation:
-                  'এই অ্যাপে লোকেশন ট্র্যাকিংয়ের কোনো প্রয়োজন নেই। তাই লোকেশন পারমিশন কখনোই চাওয়া হবে না — সবসময় বন্ধ থাকবে।',
-              statusLabel: 'Not Required',
+              title: lang.t('লোকেশন', 'Location'),
+              explanation: lang.t(
+                  'এই অ্যাপে লোকেশন ট্র্যাকিংয়ের কোনো প্রয়োজন নেই। তাই লোকেশন পারমিশন কখনোই চাওয়া হবে না — এটি সবসময় বন্ধ থাকবে।',
+                  'This app has no need to track your location, so location permission is never requested and always stays off.'),
+              statusLabel: lang.t('প্রয়োজন নেই', 'Not Required'),
               statusColor: AppColors.green,
             ),
             const SizedBox(height: 6),
-            const GlassCard(
+            GlassCard(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.shield_outlined, color: AppColors.green),
-                  SizedBox(width: 10),
+                  const Icon(Icons.shield_outlined, color: AppColors.green),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Text(
-                      'নিরাপত্তা প্রতিশ্রুতি: এই অ্যাপ আপনার SMS পড়ে না, সংগ্রহ করে না এবং কোথাও পাঠায় না। '
-                      'কোনো গোপন ব্যাকগ্রাউন্ড মনিটরিং, Accessibility Service বা Device Admin পারমিশন এই অ্যাপে নেই।',
-                      style: TextStyle(height: 1.5),
+                      lang.t(
+                          'নিরাপত্তা প্রতিশ্রুতি: এই অ্যাপ আপনার SMS পড়ে না, সংগ্রহ করে না এবং কোথাও পাঠায় না। এই অ্যাপে কোনো গোপন ব্যাকগ্রাউন্ড মনিটরিং, Accessibility Service বা Device Admin পারমিশন নেই।',
+                          'Our security commitment: this app does not read, collect or send your SMS anywhere. It contains no hidden background monitoring, Accessibility Service or Device Admin permission.'),
+                      style: const TextStyle(height: 1.5),
                     ),
                   ),
                 ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -16,15 +17,17 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     final user = context.watch<AuthProvider>().user;
 
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
         children: [
-          const Center(
-            child: Text('আমার প্রোফাইল',
-                style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
+          Center(
+            child: Text(lang.t('আমার প্রোফাইল', 'My Profile'),
+                style:
+                    const TextStyle(fontSize: 20, fontWeight: FontWeight.w800)),
           ),
           const SizedBox(height: 18),
           Center(
@@ -62,8 +65,8 @@ class ProfileScreen extends StatelessWidget {
             child: StatusPill(
               // No OTP is collected, so accounts are never shown as verified.
               label: (user?.isSuspended ?? false)
-                  ? 'অ্যাকাউন্ট স্থগিত'
-                  : 'সক্রিয় অ্যাকাউন্ট',
+                  ? lang.t('অ্যাকাউন্ট স্থগিত আছে', 'Account Suspended')
+                  : lang.t('সক্রিয় অ্যাকাউন্ট', 'Active Account'),
               color: (user?.isSuspended ?? false)
                   ? AppColors.danger
                   : AppColors.green,
@@ -74,57 +77,64 @@ class ProfileScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: _StatBox(
-                    value: '${user?.totalTasks ?? 0}', label: 'টাস্ক'),
+                    value: '${user?.totalTasks ?? 0}',
+                    label: lang.t('টাস্ক', 'Tasks')),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _StatBox(
                     value: formatTaka(user?.totalEarnings ?? 0),
-                    label: 'আয়'),
+                    label: lang.t('মোট আয়', 'Earnings')),
               ),
               const SizedBox(width: 10),
               Expanded(
                 child: _StatBox(
                     value:
                         '${(user?.successRate ?? 0).toStringAsFixed(0)}%',
-                    label: 'সফলতা'),
+                    label: lang.t('সাফল্যের হার', 'Success Rate')),
               ),
             ],
           ),
           const SizedBox(height: 18),
           _MenuTile(
             icon: Icons.edit_outlined,
-            title: 'প্রোফাইল সম্পাদনা',
+            title: lang.t('প্রোফাইল সম্পাদনা', 'Edit Profile'),
             onTap: () => showMessage(
-                context, 'প্রোফাইল সম্পাদনা শীঘ্রই সেটিংসে আসছে।'),
+                context,
+                lang.t('প্রোফাইল সম্পাদনার সুযোগ শীঘ্রই সেটিংসে যোগ করা হবে।',
+                    'Profile editing will be available in Settings soon.')),
           ),
           _MenuTile(
             icon: Icons.group_outlined,
-            title: 'রেফারেল প্রোগ্রাম',
+            title: lang.t('রেফারেল প্রোগ্রাম', 'Referral Program'),
             onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const InviteScreen())),
           ),
           _MenuTile(
             icon: Icons.account_balance_wallet_outlined,
-            title: 'আমার আয় / ওয়ালেট',
+            title: lang.t('আমার আয় ও ওয়ালেট', 'My Earnings & Wallet'),
             onTap: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => const WalletScreen(standalone: true))),
           ),
           _MenuTile(
             icon: Icons.card_giftcard_outlined,
-            title: 'ডেইলি বোনাস',
+            title: lang.t('ডেইলি বোনাস', 'Daily Bonus'),
             onTap: () => showMessage(
-                context, 'ডেইলি বোনাস হোম স্ক্রিন থেকে নেওয়া যাবে।'),
+                context,
+                lang.t('ডেইলি বোনাস হোম স্ক্রিন থেকে সংগ্রহ করা যাবে।',
+                    'You can claim the daily bonus from the Home screen.')),
           ),
           _MenuTile(
             icon: Icons.help_outline,
-            title: 'সাহায্য ও সাপোর্ট',
+            title: lang.t('সাহায্য ও সাপোর্ট', 'Help & Support'),
             onTap: () => showMessage(
-                context, 'সাপোর্টের জন্য অ্যাপের Help Center দেখুন।'),
+                context,
+                lang.t('সাহায্য পেতে সেটিংসের হেল্প সেন্টার দেখুন।',
+                    'Please see the Help Center in Settings for support.')),
           ),
           _MenuTile(
             icon: Icons.info_outline,
-            title: 'CART3R সম্পর্কে',
+            title: lang.t('CART3R সম্পর্কে', 'About CART3R'),
             onTap: () => showAboutDialog(
               context: context,
               applicationName: 'CART3R',
@@ -136,7 +146,7 @@ class ProfileScreen extends StatelessWidget {
           ),
           _MenuTile(
             icon: Icons.settings_outlined,
-            title: 'সেটিংস',
+            title: lang.t('সেটিংস', 'Settings'),
             onTap: () => Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SettingsScreen())),
           ),

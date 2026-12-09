@@ -20,6 +20,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   bool _loading = true;
   String? _error;
   String _query = '';
+  String _filter = 'all'; // all | active | banned
 
   @override
   void initState() {
@@ -50,6 +51,33 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
+  Widget _chip(String label, bool selected, VoidCallback onTap) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
+          decoration: BoxDecoration(
+            gradient: selected ? AppColors.primaryGradient : null,
+            color: selected ? null : Colors.white.withOpacity(0.05),
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(
+                color: selected
+                    ? Colors.transparent
+                    : Colors.white.withOpacity(0.18)),
+          ),
+          child: Text(label,
+              style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                  color: selected ? Colors.white : AppColors.textMuted)),
+        ),
+      ),
+    );
+  }
+
   Future<void> _toggleBan(AppUser user) async {
     try {
       await context.read<ApiService>().adminSetUserSuspended(
@@ -69,9 +97,59 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
+  void _showDetails(AppUser u) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Text(u.name),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _detailRow('Gmail', u.email),
+            _detailRow('WhatsApp', u.whatsapp),
+            _detailRow('রেফারেল কোড', u.referralCode),
+            _detailRow('সম্পন্ন টাস্ক', '${u.totalTasks}'),
+            _detailRow('মোট আয়', formatTaka(u.totalEarnings)),
+            _detailRow('সফলতার হার', '${u.successRate.toStringAsFixed(0)}%'),
+            _detailRow('অবস্থা', u.isSuspended ? 'ব্যান করা' : 'সক্রিয়'),
+          ],
+        ),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('বন্ধ করুন')),
+        ],
+      ),
+    );
+  }
+
+  Widget _detailRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 105,
+            child: Text(label,
+                style: const TextStyle(color: AppColors.textMuted)),
+          ),
+          Expanded(
+              child: Text(value,
+                  style: const TextStyle(fontWeight: FontWeight.w600))),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final filtered = _users.where((u) {
+      if (_filter == 'active' && u.isSuspended) return false;
+      if (_filter == 'banned' && !u.isSuspended) return false;
       final q = _query.toLowerCase();
       return q.isEmpty ||
           u.name.toLowerCase().contains(q) ||
@@ -85,15 +163,29 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 10),
               child: TextField(
                 onChanged: (v) => setState(() => _query = v),
                 decoration: const InputDecoration(
-                  labelText: 'নাম / Gmail / নম্বর দিয়ে খুঁজুন',
+                  hintText: 'নাম, Gmail বা নম্বর দিয়ে খুঁজুন',
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Row(
+                children: [
+                  _chip('সব ইউজার', _filter == 'all',
+                      () => setState(() => _filter = 'all')),
+                  _chip('সক্রিয়', _filter == 'active',
+                      () => setState(() => _filter = 'active')),
+                  _chip('ব্যান করা', _filter == 'banned',
+                      () => setState(() => _filter = 'banned')),
+                ],
+              ),
+            ),
+            const SizedBox(height: 6),
             Expanded(
               child: _loading
                   ? const Center(child: CircularProgressIndicator())
@@ -123,16 +215,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                         children: [
                                           Row(
                                             children: [
-                                              CircleAvatar(
-                                                backgroundColor: AppColors
-                                                    .purple
-                                                    .withOpacity(0.25),
-                                                child: Text(u.name.isNotEmpty
-                                                    ? u.name
-                                                        .trim()[0]
-                                                        .toUpperCase()
-                                                    : '?'),
-                                              ),
+                                              _InitialAvatar(name: u.name),
                                               const SizedBox(width: 12),
                                               Expanded(
                                                 child: Column(
@@ -145,7 +228,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                                                 FontWeight
                                                                     .w700)),
                                                     Text(
-                                                        '${u.email}\n${u.whatsapp}',
+                                                        'কোড: ${u.referralCode}',
                                                         style: const TextStyle(
                                                             color: AppColors
                                                                 .textMuted,
@@ -155,7 +238,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                               ),
                                               StatusPill(
                                                 label: u.isSuspended
-                                                    ? 'Ban করা'
+                                                    ? 'ব্যান করা'
                                                     : 'সক্রিয়',
                                                 color: u.isSuspended
                                                     ? AppColors.danger
@@ -165,35 +248,62 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                           ),
                                           const SizedBox(height: 8),
                                           Text(
-                                            'কোড: ${u.referralCode} • টাস্ক: ${u.totalTasks} • আয়: ${formatTaka(u.totalEarnings)}',
+                                            '${u.email} • ${u.whatsapp}\nটাস্ক: ${u.totalTasks} • মোট আয়: ${formatTaka(u.totalEarnings)}',
                                             style: const TextStyle(
                                                 color: AppColors.textMuted,
-                                                fontSize: 12.5),
+                                                fontSize: 12.5,
+                                                height: 1.45),
                                           ),
-                                          const SizedBox(height: 8),
-                                          Align(
-                                            alignment: Alignment.centerRight,
-                                            child: OutlinedButton.icon(
-                                              onPressed: () => _toggleBan(u),
-                                              icon: Icon(
-                                                u.isSuspended
-                                                    ? Icons.restore
-                                                    : Icons.block,
-                                                size: 17,
-                                                color: u.isSuspended
-                                                    ? AppColors.green
-                                                    : AppColors.danger,
+                                          const SizedBox(height: 10),
+                                          Row(
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.end,
+                                            children: [
+                                              if (!u.isSuspended)
+                                                OutlinedButton.icon(
+                                                  onPressed: () =>
+                                                      _toggleBan(u),
+                                                  style:
+                                                      OutlinedButton.styleFrom(
+                                                    side: const BorderSide(
+                                                        color:
+                                                            AppColors.danger),
+                                                  ),
+                                                  icon: const Icon(Icons.block,
+                                                      size: 16,
+                                                      color: AppColors.danger),
+                                                  label: const Text('Ban',
+                                                      style: TextStyle(
+                                                          color: AppColors
+                                                              .danger)),
+                                                )
+                                              else
+                                                OutlinedButton.icon(
+                                                  onPressed: () =>
+                                                      _toggleBan(u),
+                                                  style:
+                                                      OutlinedButton.styleFrom(
+                                                    side: const BorderSide(
+                                                        color: AppColors.green),
+                                                  ),
+                                                  icon: const Icon(Icons.restore,
+                                                      size: 16,
+                                                      color: AppColors.green),
+                                                  label: const Text('Restore',
+                                                      style: TextStyle(
+                                                          color:
+                                                              AppColors.green)),
+                                                ),
+                                              const SizedBox(width: 8),
+                                              OutlinedButton.icon(
+                                                onPressed: () =>
+                                                    _showDetails(u),
+                                                icon: const Icon(
+                                                    Icons.visibility_outlined,
+                                                    size: 16),
+                                                label: const Text('View'),
                                               ),
-                                              label: Text(
-                                                u.isSuspended
-                                                    ? 'Restore করুন'
-                                                    : 'Ban করুন',
-                                                style: TextStyle(
-                                                    color: u.isSuspended
-                                                        ? AppColors.green
-                                                        : AppColors.danger),
-                                              ),
-                                            ),
+                                            ],
                                           ),
                                         ],
                                       ),
@@ -206,6 +316,50 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Gradient circle avatar with the user's initials, as in the sample's
+/// User Management rows. The gradient varies by name so rows are easy
+/// to tell apart.
+class _InitialAvatar extends StatelessWidget {
+  final String name;
+  const _InitialAvatar({required this.name});
+
+  static const _palettes = <List<Color>>[
+    [Color(0xFF2563EB), Color(0xFF7C3AED)],
+    [Color(0xFFDB2777), Color(0xFF7C3AED)],
+    [Color(0xFF0D9488), Color(0xFF2563EB)],
+    [Color(0xFFEA580C), Color(0xFFDB2777)],
+    [Color(0xFF7C3AED), Color(0xFF2563EB)],
+  ];
+
+  String get _initials {
+    final parts =
+        name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    if (parts.length == 1) return parts.first[0].toUpperCase();
+    return (parts[0][0] + parts[1][0]).toUpperCase();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = _palettes[name.hashCode.abs() % _palettes.length];
+    return Container(
+      width: 46,
+      height: 46,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: LinearGradient(
+          colors: palette,
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      alignment: Alignment.center,
+      child: Text(_initials,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
     );
   }
 }

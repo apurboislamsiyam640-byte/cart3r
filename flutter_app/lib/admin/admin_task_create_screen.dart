@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../widgets/common_widgets.dart';
 
@@ -55,7 +56,11 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
             deadline: _deadline,
           );
       if (mounted) {
-        showMessage(context, 'টাস্ক তৈরি ও Publish হয়েছে!');
+        final lang = context.read<LanguageController>();
+        showMessage(
+            context,
+            lang.t('টাস্ক তৈরি করা হয়েছে এবং প্রকাশিত হয়েছে।',
+                'The task has been created and published.'));
         Navigator.of(context).pop();
       }
     } on ApiException catch (e) {
@@ -67,8 +72,9 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('নতুন টাস্ক তৈরি')),
+      appBar: AppBar(title: Text(lang.t('নতুন টাস্ক তৈরি', 'Create New Task'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -79,44 +85,54 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
               children: [
                 TextFormField(
                   controller: _title,
-                  decoration: const InputDecoration(labelText: 'টাস্কের নাম'),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'নাম লিখুন' : null,
+                  decoration: InputDecoration(
+                      labelText: lang.t('টাস্কের নাম', 'Task Title')),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? lang.t('টাস্কের নাম লিখুন', 'Please enter a task title')
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _description,
                   maxLines: 2,
-                  decoration:
-                      const InputDecoration(labelText: 'টাস্কের বিবরণ'),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'বিবরণ লিখুন' : null,
+                  decoration: InputDecoration(
+                      labelText: lang.t('টাস্কের বিবরণ', 'Task Description')),
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? lang.t('টাস্কের বিবরণ লিখুন',
+                          'Please enter a task description')
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _workUrl,
                   keyboardType: TextInputType.url,
-                  decoration: const InputDecoration(
-                    labelText: 'Google Sheets / Forms লিংক',
+                  decoration: InputDecoration(
+                    labelText: lang.t('Google Sheets / Forms লিংক',
+                        'Google Sheets / Forms Link'),
                     hintText: 'https://docs.google.com/...',
                   ),
                   validator: (v) {
                     final value = (v ?? '').trim();
-                    if (!value.startsWith('http')) return 'সঠিক লিংক দিন';
+                    if (!value.startsWith('http')) {
+                      return lang.t('সঠিক লিংক দিন', 'Please enter a valid link');
+                    }
                     return null;
                   },
                 ),
                 const SizedBox(height: 8),
-                const Text(
-                  'লিংকের Sharing সেটিং ঠিক রাখুন যাতে ইউজাররা খুলতে পারে। সেভ করলেই টাস্ক সবার ড্যাশবোর্ডে দেখা যাবে।',
-                  style: TextStyle(color: Colors.white60, fontSize: 12.5),
+                Text(
+                  lang.t(
+                      'লিংকটির শেয়ারিং সেটিং এমনভাবে রাখুন যাতে সব ইউজার এটি খুলতে পারেন। সেভ করা মাত্রই টাস্কটি সব ইউজারের ড্যাশবোর্ডে দেখা যাবে।',
+                      'Set the link\'s sharing settings so that all users can open it. As soon as you save, the task will appear on every user\'s dashboard.'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12.5),
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _instructions,
                   maxLines: 3,
-                  decoration:
-                      const InputDecoration(labelText: 'টাস্কের নির্দেশনা'),
+                  decoration: InputDecoration(
+                      labelText:
+                          lang.t('টাস্কের নির্দেশনা', 'Task Instructions')),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -126,11 +142,12 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                         controller: _reward,
                         keyboardType: const TextInputType.numberWithOptions(
                             decimal: true),
-                        decoration: const InputDecoration(
-                            labelText: 'Reward (৳)'),
+                        decoration:
+                            const InputDecoration(labelText: 'Reward (৳)'),
                         validator: (v) =>
                             double.tryParse((v ?? '').trim()) == null
-                                ? 'টাকার পরিমাণ লিখুন'
+                                ? lang.t('টাকার পরিমাণ লিখুন',
+                                    'Please enter the reward amount')
                                 : null,
                       ),
                     ),
@@ -139,8 +156,9 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                       child: TextFormField(
                         controller: _minutes,
                         keyboardType: TextInputType.number,
-                        decoration: const InputDecoration(
-                            labelText: 'আনুমানিক সময় (মিনিট)'),
+                        decoration: InputDecoration(
+                            labelText: lang.t('আনুমানিক সময় (মিনিট)',
+                                'Estimated Time (minutes)')),
                       ),
                     ),
                   ],
@@ -162,12 +180,14 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                   },
                   icon: const Icon(Icons.event),
                   label: Text(_deadline == null
-                      ? 'Deadline বেছে নিন (ঐচ্ছিক)'
+                      ? lang.t(
+                          'শেষ তারিখ বেছে নিন (ঐচ্ছিক)', 'Choose a deadline (optional)')
                       : 'Deadline: ${_deadline!.day}/${_deadline!.month}/${_deadline!.year}'),
                 ),
                 const SizedBox(height: 22),
                 GradientButton(
-                  label: 'টাস্ক তৈরি ও Publish করুন',
+                  label: lang.t('টাস্ক তৈরি করে প্রকাশ করুন',
+                      'Create & Publish Task'),
                   loading: _saving,
                   onPressed: _saving ? null : _save,
                 ),

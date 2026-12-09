@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/app_notification.dart';
+import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
@@ -12,8 +15,56 @@ import 'permission_manager_screen.dart';
 /// Settings. Contains the locked "Admin Panel" entry: every user can see
 /// the label, but opening it requires the server-side admin gate
 /// (role == admin + admin password). Nothing is unlocked on the device.
-class SettingsScreen extends StatelessWidget {
+///
+/// The bottom "সাহায্য ও তথ্য" (Help & About) section shows the developer
+/// credit and a WhatsApp contact row. The number comes from the server
+/// setting `support_whatsapp` when available, with the owner's number as
+/// the built-in fallback.
+class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
+
+  @override
+  State<SettingsScreen> createState() => _SettingsScreenState();
+}
+
+class _SettingsScreenState extends State<SettingsScreen> {
+  /// Fallback support number (owner's WhatsApp, international format).
+  static const String _fallbackWhatsapp = '+8801943857640';
+
+  String _supportWhatsapp = _fallbackWhatsapp;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = await context.read<ApiService>().settings();
+      if (mounted && settings.supportWhatsapp.trim().isNotEmpty) {
+        setState(() => _supportWhatsapp = settings.supportWhatsapp.trim());
+      }
+    } catch (_) {
+      // Offline / not configured: the fallback number stays.
+    }
+  }
+
+  /// wa.me needs digits only, in international format.
+  String get _whatsappDigits {
+    var digits = _supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
+    if (digits.startsWith('01')) digits = '880$digits';
+    return digits;
+  }
+
+  Future<void> _openWhatsapp() async {
+    final uri = Uri.parse('https://wa.me/$_whatsappDigits');
+    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!ok && mounted) {
+      showMessage(context, 'WhatsApp খোলা যায়নি। নম্বরটি হলো $_supportWhatsapp',
+          error: true);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -79,15 +130,16 @@ class SettingsScreen extends StatelessWidget {
             _tile(
               context,
               icon: Icons.security_outlined,
-              title: 'পারমিশন ম্যানেজার',
-              subtitle: 'কোন পারমিশন কেন লাগে — বড় করে বাংলায়',
+              title: lang.t('পারমিশন ম্যানেজার', 'Permission Manager'),
+              subtitle: lang.t('কোন পারমিশন কেন লাগে — সহজ বাংলায়',
+                  'Why each permission is needed, in plain words'),
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const PermissionManagerScreen())),
             ),
             _tile(
               context,
               icon: Icons.lock_outline,
-              title: 'পাসওয়ার্ড পরিবর্তন',
+              title: lang.t('পাসওয়ার্ড পরিবর্তন', 'Change Password'),
               onTap: () => _showChangePassword(context),
             ),
             const SizedBox(height: 10),
@@ -97,24 +149,26 @@ class SettingsScreen extends StatelessWidget {
             GlassCard(
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const AdminGateScreen())),
-              child: const Row(
+              child: Row(
                 children: [
-                  Icon(Icons.admin_panel_settings,
+                  const Icon(Icons.admin_panel_settings,
                       color: AppColors.purpleBright, size: 28),
-                  SizedBox(width: 12),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Admin Panel',
+                        const Text('Admin Panel',
                             style: TextStyle(
                                 fontSize: 16, fontWeight: FontWeight.w800)),
-                        Text('শুধুমাত্র Admin-এর জন্য',
-                            style: TextStyle(color: AppColors.textMuted)),
+                        Text(lang.t('শুধুমাত্র Admin-এর জন্য', 'Admins only'),
+                            style: const TextStyle(color: AppColors.textMuted)),
                       ],
                     ),
                   ),
-                  StatusPill(label: '🔒 লক করা', color: AppColors.orange),
+                  StatusPill(
+                      label: lang.t('লক করা', 'Locked'),
+                      color: AppColors.orange),
                 ],
               ),
             ),
@@ -122,23 +176,110 @@ class SettingsScreen extends StatelessWidget {
             _tile(
               context,
               icon: Icons.privacy_tip_outlined,
-              title: 'প্রাইভেসি পলিসি',
-              onTap: () => showMessage(context,
-                  'প্রাইভেসি পলিসি পেজটি সার্ভার থেকে লোড হবে (placeholder)।'),
+              title: lang.t('প্রাইভেসি পলিসি', 'Privacy Policy'),
+              onTap: () => _showInfoPage(
+                context,
+                title: lang.t('প্রাইভেসি পলিসি', 'Privacy Policy'),
+                body: lang.t(_privacyBn, _privacyEn),
+              ),
             ),
             _tile(
               context,
               icon: Icons.description_outlined,
-              title: 'শর্তাবলী (Terms & Conditions)',
-              onTap: () => showMessage(context,
-                  'শর্তাবলী পেজটি সার্ভার থেকে লোড হবে (placeholder)।'),
+              title: lang.t('শর্তাবলী', 'Terms & Conditions'),
+              onTap: () => _showInfoPage(
+                context,
+                title: lang.t('শর্তাবলী', 'Terms & Conditions'),
+                body: lang.t(_termsBn, _termsEn),
+              ),
             ),
             _tile(
               context,
               icon: Icons.system_update_outlined,
-              title: 'অ্যাপ আপডেট চেক',
-              onTap: () =>
-                  showMessage(context, 'আপনি সর্বশেষ সংস্করণে আছেন (1.0.0)।'),
+              title: lang.t('অ্যাপ আপডেট', 'App Update'),
+              subtitle: lang.t('সংস্করণ 1.0.0', 'Version 1.0.0'),
+              onTap: () => showMessage(
+                  context,
+                  lang.t('আপনি সর্বশেষ সংস্করণে আছেন (1.0.0)।',
+                      'You are on the latest version (1.0.0).')),
+            ),
+            const SizedBox(height: 10),
+            // -------- Help & About --------
+            Text(lang.t('সাহায্য ও তথ্য', 'Help & About'),
+                style:
+                    const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 10),
+            GlassCard(
+              child: Column(
+                children: [
+                  const Cart3rBrand(subtitle: 'Data Entry & Earning'),
+                  const SizedBox(height: 14),
+                  const Divider(color: Colors.white12, height: 1),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      const IconTile(
+                        icon: Icons.code,
+                        color: AppColors.electricBlue,
+                        size: 42,
+                        iconSize: 21,
+                      ),
+                      const SizedBox(width: 12),
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(lang.t('ডেভেলপার', 'Developer'),
+                              style: const TextStyle(
+                                  color: AppColors.textMuted, fontSize: 12)),
+                          const Text('Developer: Siyam420',
+                              style: TextStyle(
+                                  fontWeight: FontWeight.w800, fontSize: 15)),
+                        ],
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  InkWell(
+                    onTap: _openWhatsapp,
+                    borderRadius: BorderRadius.circular(14),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 11),
+                      decoration: BoxDecoration(
+                        color: AppColors.green.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                            color: AppColors.green.withOpacity(0.45)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.chat,
+                              color: AppColors.green, size: 22),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(lang.t('WhatsApp-এ যোগাযোগ করুন',
+                                        'Contact on WhatsApp'),
+                                    style: const TextStyle(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5)),
+                                Text(_supportWhatsapp,
+                                    style: const TextStyle(
+                                        color: AppColors.textMuted,
+                                        fontSize: 12.5)),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.open_in_new,
+                              color: AppColors.green, size: 17),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             const SizedBox(height: 14),
             OutlinedButton.icon(
@@ -149,10 +290,30 @@ class SettingsScreen extends StatelessWidget {
                 }
               },
               icon: const Icon(Icons.logout, color: AppColors.danger),
-              label: const Text('লগআউট',
-                  style: TextStyle(color: AppColors.danger)),
+              label: Text(lang.t('লগআউট', 'Log Out'),
+                  style: const TextStyle(color: AppColors.danger)),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  void _showInfoPage(BuildContext context,
+      {required String title, required String body}) {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => GradientScaffold(
+          appBar: AppBar(title: Text(title)),
+          body: SafeArea(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(16),
+              child: GlassCard(
+                child: Text(body,
+                    style: const TextStyle(height: 1.65, fontSize: 14.5)),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -247,3 +408,33 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 }
+
+const String _privacyBn = '''CART3R আপনার নাম, Gmail ঠিকানা ও WhatsApp নম্বর শুধু অ্যাকাউন্ট তৈরি ও পরিচালনার জন্য ব্যবহার করে।
+
+• আপনার ব্যালেন্স, টাস্ক ও উইথড্রর তথ্য আমাদের সার্ভারে নিরাপদে সংরক্ষিত থাকে।
+• আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না।
+• অ্যাপ কোনো SMS পড়ে না এবং লোকেশন ট্র্যাক করে না।
+• কোনো তথ্য মুছতে চাইলে WhatsApp-এ যোগাযোগ করুন।''';
+
+const String _privacyEn = '''CART3R uses your name, Gmail address and WhatsApp number only to create and manage your account.
+
+• Your balance, task and withdrawal records are stored securely on our server.
+• We never sell your information to third parties.
+• The app does not read SMS and does not track your location.
+• To request deletion of your data, contact us on WhatsApp.''';
+
+const String _termsBn = '''CART3R ব্যবহারের শর্তাবলী:
+
+• প্রতিটি টাস্ক সততার সঙ্গে ও নির্দেশনা অনুযায়ী সম্পন্ন করতে হবে।
+• জমা দেওয়া কাজ Admin যাচাই করার পরই ব্যালেন্সে টাকা যোগ হবে।
+• ভুয়া তথ্য, একাধিক অ্যাকাউন্ট বা প্রতারণার চেষ্টা করলে অ্যাকাউন্ট স্থগিত করা হতে পারে।
+• উইথড্রের জন্য ন্যূনতম ব্যালেন্স ও প্রয়োজনীয় রেফারেল শর্ত পূরণ করতে হবে।
+• Admin যেকোনো সময় টাস্কের পুরস্কার ও নিয়ম পরিবর্তন করতে পারেন; পরিবর্তন নোটিফিকেশনে জানিয়ে দেওয়া হবে।''';
+
+const String _termsEn = '''Terms of using CART3R:
+
+• Complete every task honestly and follow the task instructions.
+• Money is added to your balance only after an admin verifies your submission.
+• Fake information, multiple accounts or fraud attempts may lead to account suspension.
+• Withdrawals require the minimum balance and the required referral conditions.
+• Admins may change task rewards and rules at any time; changes are announced by notification.''';

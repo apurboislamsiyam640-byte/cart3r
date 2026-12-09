@@ -6,16 +6,18 @@ import 'package:flutter/material.dart';
 class AppColors {
   AppColors._();
 
-  static const Color navy = Color(0xFF050A24); // app background
+  static const Color navy = Color(0xFF050A1F); // app background
   static const Color navyDeep = Color(0xFF03061A);
   static const Color navyCard = Color(0xFF0D1533);
   static const Color electricBlue = Color(0xFF00B4FF);
+  static const Color blue = Color(0xFF2563EB);
   static const Color cyan = Color(0xFF22D3EE);
   static const Color purple = Color(0xFF8B5CF6);
   static const Color purpleBright = Color(0xFFB537F2);
   static const Color green = Color(0xFF22C55E);
   static const Color orange = Color(0xFFF97316);
   static const Color pink = Color(0xFFEC4899);
+  static const Color gold = Color(0xFFFFC93C);
   static const Color textPrimary = Color(0xFFF4F6FF);
   static const Color textMuted = Color(0xFF9AA6CF);
   static const Color danger = Color(0xFFEF4444);
@@ -26,14 +28,22 @@ class AppColors {
     end: Alignment.centerRight,
   );
 
+  /// Blue → violet sweep used by the big balance / featured cards.
   static const LinearGradient balanceGradient = LinearGradient(
-    colors: [Color(0xFF123B8F), Color(0xFF4C1D95), Color(0xFF7C3AED)],
+    colors: [Color(0xFF1D4ED8), Color(0xFF6D28D9), Color(0xFF9333EA)],
     begin: Alignment.topLeft,
     end: Alignment.bottomRight,
   );
 
+  /// Green → blue sweep used by positive actions (e.g. admin Approve).
+  static const LinearGradient successGradient = LinearGradient(
+    colors: [Color(0xFF16A34A), Color(0xFF0EA5E9)],
+    begin: Alignment.centerLeft,
+    end: Alignment.centerRight,
+  );
+
   static const LinearGradient backgroundGradient = LinearGradient(
-    colors: [Color(0xFF071233), navy, navyDeep],
+    colors: [Color(0xFF081238), navy, navyDeep],
     begin: Alignment.topCenter,
     end: Alignment.bottomCenter,
   );
@@ -98,7 +108,7 @@ class AppTheme {
       ),
       bottomNavigationBarTheme: const BottomNavigationBarThemeData(
         backgroundColor: Color(0xFF0A1130),
-        selectedItemColor: AppColors.purpleBright,
+        selectedItemColor: AppColors.electricBlue,
         unselectedItemColor: AppColors.textMuted,
         type: BottomNavigationBarType.fixed,
         elevation: 12,

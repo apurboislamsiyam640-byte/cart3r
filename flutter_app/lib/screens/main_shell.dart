@@ -2,14 +2,16 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'tasks_screen.dart';
 import 'wallet_screen.dart';
 
-/// App shell with the premium bottom navigation:
-/// Home | Tasks | Wallet | Profile (per the design reference).
+/// App shell with the premium bottom navigation from the design samples:
+/// Home | Tasks | Wallet | Profile, the selected item sitting inside a
+/// rounded blue→purple gradient pill.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -30,29 +32,108 @@ class _MainShellState extends State<MainShell> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageController>();
+    final items = <(IconData, IconData, String)>[
+      (Icons.home_outlined, Icons.home, lang.home),
+      (Icons.assignment_outlined, Icons.assignment, lang.tasks),
+      (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet,
+          lang.wallet),
+      (Icons.person_outline, Icons.person, lang.profile),
+    ];
+
     return GradientScaffold(
       body: IndexedStack(index: _index, children: _pages),
-      bottomNavigationBar: BottomNavigationBar(
-        currentIndex: _index,
-        onTap: (i) => setState(() => _index = i),
-        items: [
-          BottomNavigationBarItem(
-              icon: const Icon(Icons.home_outlined),
-              activeIcon: const Icon(Icons.home),
-              label: lang.home),
-          BottomNavigationBarItem(
-              icon: const Icon(Icons.assignment_outlined),
-              activeIcon: const Icon(Icons.assignment),
-              label: lang.tasks),
-          BottomNavigationBarItem(
-              icon: const Icon(Icons.account_balance_wallet_outlined),
-              activeIcon: const Icon(Icons.account_balance_wallet),
-              label: lang.wallet),
-          BottomNavigationBarItem(
-              icon: const Icon(Icons.person_outline),
-              activeIcon: const Icon(Icons.person),
-              label: lang.profile),
-        ],
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          color: const Color(0xFF0A1130).withOpacity(0.96),
+          border: Border(
+              top: BorderSide(color: Colors.white.withOpacity(0.10))),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.45),
+              blurRadius: 18,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            child: Row(
+              children: [
+                for (var i = 0; i < items.length; i++)
+                  Expanded(
+                    child: _NavItem(
+                      icon: items[i].$1,
+                      activeIcon: items[i].$2,
+                      label: items[i].$3,
+                      selected: _index == i,
+                      onTap: () => setState(() => _index = i),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatelessWidget {
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _NavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(16),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(
+          gradient: selected ? AppColors.primaryGradient : null,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: selected
+              ? [
+                  BoxShadow(
+                    color: AppColors.purple.withOpacity(0.45),
+                    blurRadius: 14,
+                    offset: const Offset(0, 4),
+                  ),
+                ]
+              : null,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(selected ? activeIcon : icon,
+                size: 23,
+                color: selected ? Colors.white : AppColors.textMuted),
+            const SizedBox(height: 3),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11.5,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? Colors.white : AppColors.textMuted,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

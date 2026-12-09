@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../widgets/common_widgets.dart';
@@ -47,8 +48,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: const Text('লগইন')),
+      appBar: AppBar(title: Text(lang.t('লগইন', 'Log In'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -63,19 +65,22 @@ class _LoginScreenState extends State<LoginScreen> {
                 TextFormField(
                   controller: _identifier,
                   keyboardType: TextInputType.emailAddress,
-                  decoration: const InputDecoration(
-                    labelText: 'Gmail অথবা WhatsApp নম্বর',
-                    prefixIcon: Icon(Icons.person_outline),
+                  decoration: InputDecoration(
+                    labelText:
+                        lang.t('Gmail অথবা WhatsApp নম্বর', 'Gmail or WhatsApp Number'),
+                    prefixIcon: const Icon(Icons.person_outline),
                   ),
-                  validator: (v) =>
-                      (v == null || v.trim().isEmpty) ? 'এটি লিখুন' : null,
+                  validator: (v) => (v == null || v.trim().isEmpty)
+                      ? lang.t('আপনার Gmail বা WhatsApp নম্বর লিখুন',
+                          'Please enter your Gmail or WhatsApp number')
+                      : null,
                 ),
                 const SizedBox(height: 14),
                 TextFormField(
                   controller: _password,
                   obscureText: _obscure,
                   decoration: InputDecoration(
-                    labelText: 'পাসওয়ার্ড',
+                    labelText: lang.t('পাসওয়ার্ড', 'Password'),
                     prefixIcon: const Icon(Icons.lock_outline),
                     suffixIcon: IconButton(
                       icon: Icon(
@@ -83,22 +88,27 @@ class _LoginScreenState extends State<LoginScreen> {
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) =>
-                      (v == null || v.isEmpty) ? 'পাসওয়ার্ড লিখুন' : null,
+                  validator: (v) => (v == null || v.isEmpty)
+                      ? lang.t('পাসওয়ার্ড লিখুন', 'Please enter your password')
+                      : null,
                   onFieldSubmitted: (_) => _submit(),
                 ),
                 const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerRight,
                   child: TextButton(
-                    onPressed: () => showMessage(context,
-                        'পাসওয়ার্ড রিসেট লিংকের জন্য সাপোর্টে যোগাযোগ করুন।'),
-                    child: const Text('পাসওয়ার্ড ভুলে গেছেন?'),
+                    onPressed: () => showMessage(
+                        context,
+                        lang.t(
+                            'পাসওয়ার্ড রিসেট লিংকের জন্য অনুগ্রহ করে সাপোর্টে যোগাযোগ করুন।',
+                            'Please contact support for a password reset link.')),
+                    child: Text(
+                        lang.t('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot your password?')),
                   ),
                 ),
                 const SizedBox(height: 10),
                 GradientButton(
-                  label: 'লগইন করুন',
+                  label: lang.t('লগইন করুন', 'Log In'),
                   loading: _loading,
                   onPressed: _loading ? null : _submit,
                 ),
@@ -107,7 +117,7 @@ class _LoginScreenState extends State<LoginScreen> {
                   onPressed: () => Navigator.of(context).pushReplacement(
                     MaterialPageRoute(builder: (_) => const RegisterScreen()),
                   ),
-                  child: const Text('নতুন অ্যাকাউন্ট খুলুন'),
+                  child: Text(lang.t('নতুন অ্যাকাউন্ট খুলুন', 'Create a New Account')),
                 ),
               ],
             ),

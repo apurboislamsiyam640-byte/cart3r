@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
@@ -44,10 +45,13 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
   }
 
   Future<void> _unlock() async {
+    final lang = context.read<LanguageController>();
     final auth = context.read<AuthProvider>();
     if (!(auth.user?.isAdmin ?? false)) {
-      showMessage(context,
-          'এই অ্যাকাউন্টটি Admin নয়। Admin অ্যাকাউন্ট দিয়ে লগইন করুন।',
+      showMessage(
+          context,
+          lang.t('এই অ্যাকাউন্টটি Admin নয়। অনুগ্রহ করে Admin অ্যাকাউন্ট দিয়ে লগইন করুন।',
+              'This account is not an admin account. Please sign in with the admin account.'),
           error: true);
       return;
     }
@@ -62,7 +66,11 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
         Navigator.of(context).pushReplacement(
             MaterialPageRoute(builder: (_) => const AdminPanelScreen()));
       } else {
-        showMessage(context, 'Admin পাসওয়ার্ড সঠিক নয়।', error: true);
+        showMessage(
+            context,
+            lang.t('Admin পাসওয়ার্ড সঠিক নয়।',
+                'The admin password is incorrect.'),
+            error: true);
       }
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
@@ -73,6 +81,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     return GradientScaffold(
       appBar: AppBar(title: const Text('Admin Panel')),
       body: SafeArea(
@@ -85,21 +94,24 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
               const Icon(Icons.lock,
                   size: 62, color: AppColors.purpleBright),
               const SizedBox(height: 16),
-              const Text('Admin Panel লক করা আছে',
+              Text(lang.t('Admin Panel লক করা আছে', 'The Admin Panel is locked'),
                   textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800)),
+                  style: const TextStyle(
+                      fontSize: 19, fontWeight: FontWeight.w800)),
               const SizedBox(height: 8),
-              const Text(
-                'খুলতে Admin অ্যাকাউন্টে লগইন থাকতে হবে এবং Admin পাসওয়ার্ড লাগবে। যাচাই সার্ভারে হয়।',
+              Text(
+                lang.t(
+                    'এটি খুলতে Admin অ্যাকাউন্টে লগইন থাকতে হবে এবং Admin পাসওয়ার্ড দিতে হবে। যাচাই সার্ভারেই সম্পন্ন হয়।',
+                    'To unlock it, you must be signed in with the admin account and enter the admin password. Verification is done on the server.'),
                 textAlign: TextAlign.center,
-                style: TextStyle(color: AppColors.textMuted),
+                style: const TextStyle(color: AppColors.textMuted),
               ),
               const SizedBox(height: 22),
               TextField(
                 controller: _password,
                 obscureText: _obscure,
                 decoration: InputDecoration(
-                  labelText: 'Admin পাসওয়ার্ড',
+                  labelText: lang.t('Admin পাসওয়ার্ড', 'Admin Password'),
                   prefixIcon: const Icon(Icons.key_outlined),
                   suffixIcon: IconButton(
                     icon: Icon(
@@ -111,7 +123,7 @@ class _AdminGateScreenState extends State<AdminGateScreen> {
               ),
               const SizedBox(height: 18),
               GradientButton(
-                label: 'আনলক করুন',
+                label: lang.t('আনলক করুন', 'Unlock'),
                 icon: Icons.lock_open,
                 loading: _loading,
                 onPressed: _loading ? null : _unlock,

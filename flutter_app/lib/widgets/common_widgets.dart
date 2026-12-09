@@ -2,7 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 
-/// Full-screen scaffold with the CART3R navy gradient background.
+/// Full-screen scaffold with the CART3R navy gradient background and the
+/// soft blue/purple neon glows seen in the design samples.
 class GradientScaffold extends StatelessWidget {
   final Widget body;
   final PreferredSizeWidget? appBar;
@@ -19,11 +20,48 @@ class GradientScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       decoration: const BoxDecoration(gradient: AppColors.backgroundGradient),
-      child: Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: appBar,
-        body: body,
-        bottomNavigationBar: bottomNavigationBar,
+      child: Stack(
+        children: [
+          // Neon glow accents (pure decoration, like the sample artwork).
+          Positioned(
+            top: -110,
+            right: -70,
+            child: _Glow(color: AppColors.purpleBright, size: 260),
+          ),
+          Positioned(
+            bottom: -130,
+            left: -90,
+            child: _Glow(color: AppColors.blue, size: 300),
+          ),
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: appBar,
+            body: body,
+            bottomNavigationBar: bottomNavigationBar,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Glow extends StatelessWidget {
+  final Color color;
+  final double size;
+  const _Glow({required this.color, required this.size});
+
+  @override
+  Widget build(BuildContext context) {
+    return IgnorePointer(
+      child: Container(
+        width: size,
+        height: size,
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          gradient: RadialGradient(
+            colors: [color.withOpacity(0.20), color.withOpacity(0)],
+          ),
+        ),
       ),
     );
   }
@@ -34,6 +72,8 @@ class GlassCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final Gradient? gradient;
+  final Color? borderColor;
+  final double radius;
   final VoidCallback? onTap;
 
   const GlassCard({
@@ -41,6 +81,8 @@ class GlassCard extends StatelessWidget {
     required this.child,
     this.padding = const EdgeInsets.all(16),
     this.gradient,
+    this.borderColor,
+    this.radius = 20,
     this.onTap,
   });
 
@@ -51,8 +93,9 @@ class GlassCard extends StatelessWidget {
       decoration: BoxDecoration(
         gradient: gradient,
         color: gradient == null ? Colors.white.withOpacity(0.06) : null,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withOpacity(0.14)),
+        borderRadius: BorderRadius.circular(radius),
+        border:
+            Border.all(color: borderColor ?? Colors.white.withOpacity(0.14)),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withOpacity(0.35),
@@ -66,8 +109,96 @@ class GlassCard extends StatelessWidget {
     if (onTap == null) return card;
     return InkWell(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(20),
+      borderRadius: BorderRadius.circular(radius),
       child: card,
+    );
+  }
+}
+
+/// Rounded gradient icon tile used on cards and list rows in the samples.
+class IconTile extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final double size;
+  final double iconSize;
+
+  const IconTile({
+    super.key,
+    required this.icon,
+    required this.color,
+    this.size = 48,
+    this.iconSize = 24,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [color.withOpacity(0.95), color.withOpacity(0.45)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(size * 0.30),
+        border: Border.all(color: color.withOpacity(0.65)),
+        boxShadow: [
+          BoxShadow(
+            color: color.withOpacity(0.35),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Icon(icon, color: Colors.white, size: iconSize),
+    );
+  }
+}
+
+/// Section title row, e.g. "Quick Actions ......... See All >".
+class SectionHeader extends StatelessWidget {
+  final String title;
+  final String? actionLabel;
+  final VoidCallback? onAction;
+
+  const SectionHeader({
+    super.key,
+    required this.title,
+    this.actionLabel,
+    this.onAction,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Expanded(
+          child: Text(title,
+              style:
+                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        ),
+        if (actionLabel != null)
+          InkWell(
+            onTap: onAction,
+            borderRadius: BorderRadius.circular(8),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(actionLabel!,
+                      style: const TextStyle(
+                          color: AppColors.electricBlue,
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600)),
+                  const Icon(Icons.chevron_right,
+                      size: 16, color: AppColors.electricBlue),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -142,7 +273,95 @@ class GradientButton extends StatelessWidget {
   }
 }
 
-/// Crown + "C" logo drawn purely with widgets/text (no external image).
+/// The CART3R wordmark exactly as in the samples: white "CART", a
+/// blue→purple gradient "3", white "R".
+class Cart3rWordmark extends StatelessWidget {
+  final double fontSize;
+  const Cart3rWordmark({super.key, this.fontSize = 30});
+
+  @override
+  Widget build(BuildContext context) {
+    return RichText(
+      text: TextSpan(
+        style: TextStyle(
+          fontSize: fontSize,
+          fontWeight: FontWeight.w900,
+          letterSpacing: 0.5,
+        ),
+        children: [
+          const TextSpan(text: 'CART', style: TextStyle(color: Colors.white)),
+          WidgetSpan(
+            alignment: PlaceholderAlignment.baseline,
+            baseline: TextBaseline.alphabetic,
+            child: ShaderMask(
+              shaderCallback: (rect) =>
+                  AppColors.primaryGradient.createShader(rect),
+              child: Text(
+                '3',
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.w900,
+                  color: Colors.white,
+                  height: 1,
+                ),
+              ),
+            ),
+          ),
+          const TextSpan(text: 'R', style: TextStyle(color: Colors.white)),
+        ],
+      ),
+    );
+  }
+}
+
+/// Gold crown above a big gradient "C" — the brand mark from the samples,
+/// drawn purely with widgets/text (no external image).
+class CrownCMark extends StatelessWidget {
+  final double size;
+  const CrownCMark({super.key, this.size = 84});
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: size,
+      height: size,
+      child: Stack(
+        alignment: Alignment.center,
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            top: -size * 0.16,
+            left: size * 0.02,
+            child: Transform.rotate(
+              angle: -0.18,
+              child: Icon(Icons.workspace_premium,
+                  color: AppColors.gold, size: size * 0.34),
+            ),
+          ),
+          ShaderMask(
+            shaderCallback: (rect) =>
+                AppColors.primaryGradient.createShader(rect),
+            child: Text(
+              'C',
+              style: TextStyle(
+                fontSize: size * 0.88,
+                fontWeight: FontWeight.w900,
+                color: Colors.white,
+                height: 1,
+                shadows: [
+                  Shadow(
+                      color: AppColors.purple.withOpacity(0.6), blurRadius: 24),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Full logo lockup (mark + wordmark + tagline), used on the splash screen.
 class Cart3rLogo extends StatelessWidget {
   final double size;
   final bool showWordmark;
@@ -151,82 +370,62 @@ class Cart3rLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!showWordmark) return CrownCMark(size: size);
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        SizedBox(
-          width: size,
-          height: size,
-          child: Stack(
-            alignment: Alignment.center,
-            children: [
-              Container(
-                width: size,
-                height: size,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: AppColors.balanceGradient,
-                  border: Border.all(
-                      color: AppColors.electricBlue.withOpacity(0.7),
-                      width: 1.6),
-                  boxShadow: [
-                    BoxShadow(
-                      color: AppColors.purple.withOpacity(0.55),
-                      blurRadius: 26,
-                      spreadRadius: 2,
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                top: size * 0.06,
-                child: Icon(Icons.emoji_events,
-                    color: const Color(0xFFFFC93C), size: size * 0.30),
-              ),
-              Padding(
-                padding: EdgeInsets.only(top: size * 0.16),
-                child: ShaderMask(
-                  shaderCallback: (rect) =>
-                      AppColors.primaryGradient.createShader(rect),
-                  child: Text(
-                    'C',
-                    style: TextStyle(
-                      fontSize: size * 0.52,
-                      fontWeight: FontWeight.w900,
-                      color: Colors.white,
-                      height: 1,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+        CrownCMark(size: size),
+        SizedBox(height: size * 0.10),
+        Cart3rWordmark(fontSize: size * 0.40),
+        const SizedBox(height: 6),
+        const Text(
+          'DATA ENTRY & EARNING APP',
+          style: TextStyle(
+            color: AppColors.textMuted,
+            fontSize: 11.5,
+            fontWeight: FontWeight.w700,
+            letterSpacing: 2.4,
           ),
         ),
-        if (showWordmark) ...[
-          const SizedBox(height: 12),
-          RichText(
-            text: const TextSpan(
-              style: TextStyle(fontSize: 34, fontWeight: FontWeight.w900),
-              children: [
-                TextSpan(text: 'CART', style: TextStyle(color: Colors.white)),
-                TextSpan(
-                    text: '3',
-                    style: TextStyle(color: AppColors.electricBlue)),
-                TextSpan(
-                    text: 'R', style: TextStyle(color: AppColors.purpleBright)),
-              ],
-            ),
-          ),
-          const Text(
-            'Data Entry & Earning',
-            style: TextStyle(
-              color: Color(0xFFFFC93C),
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-              letterSpacing: 0.6,
-            ),
-          ),
-        ],
+      ],
+    );
+  }
+}
+
+/// Compact horizontal brand for screen headers (Home / Admin), matching the
+/// samples: small crown-C mark followed by the CART3R wordmark.
+class Cart3rBrand extends StatelessWidget {
+  final double markSize;
+  final double fontSize;
+  final String? subtitle;
+
+  const Cart3rBrand({
+    super.key,
+    this.markSize = 34,
+    this.fontSize = 19,
+    this.subtitle,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CrownCMark(size: markSize),
+        const SizedBox(width: 8),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Cart3rWordmark(fontSize: fontSize),
+            if (subtitle != null)
+              Text(subtitle!,
+                  style: const TextStyle(
+                      color: AppColors.electricBlue,
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600)),
+          ],
+        ),
       ],
     );
   }

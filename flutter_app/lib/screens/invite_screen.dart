@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../config.dart';
+import '../l10n/app_strings.dart';
 import '../models/app_notification.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
@@ -64,9 +65,10 @@ class _InviteScreenState extends State<InviteScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
     final code = _info?.code ?? '';
     return GradientScaffold(
-      appBar: AppBar(title: const Text('ইনভাইট ও আয়')),
+      appBar: AppBar(title: Text(lang.t('ইনভাইট ও আয়', 'Invite & Earn'))),
       body: SafeArea(
         child: _loading
             ? const Center(child: CircularProgressIndicator())
@@ -81,13 +83,17 @@ class _InviteScreenState extends State<InviteScreen> {
                         const Icon(Icons.redeem,
                             size: 52, color: Color(0xFFFFC93C)),
                         const SizedBox(height: 10),
-                        const Text('বন্ধুদের ইনভাইট করুন\nআর বেশি আয় করুন!',
+                        Text(
+                            lang.t('বন্ধুদের ইনভাইট করুন\nআরও বেশি আয় করুন!',
+                                'Invite your friends\nand earn more!'),
                             textAlign: TextAlign.center,
-                            style: TextStyle(
+                            style: const TextStyle(
                                 fontSize: 18, fontWeight: FontWeight.w800)),
                         const SizedBox(height: 8),
                         Text(
-                          'প্রতিটি সফল রেফারেলে ${formatTaka(AppConfig.referralBonus)} বোনাস পান',
+                          lang.t(
+                              'প্রতিটি সফল রেফারেলে ${formatTaka(AppConfig.referralBonus)} বোনাস পান',
+                              'Earn a ${formatTaka(AppConfig.referralBonus)} bonus for every successful referral'),
                           textAlign: TextAlign.center,
                           style: const TextStyle(color: Colors.white70),
                         ),
@@ -95,8 +101,8 @@ class _InviteScreenState extends State<InviteScreen> {
                     ),
                   ),
                   const SizedBox(height: 20),
-                  const Text('আপনার রেফারেল কোড',
-                      style: TextStyle(color: AppColors.textMuted)),
+                  Text(lang.t('আপনার রেফারেল কোড', 'Your Referral Code'),
+                      style: const TextStyle(color: AppColors.textMuted)),
                   const SizedBox(height: 8),
                   GlassCard(
                     child: Row(
@@ -115,7 +121,10 @@ class _InviteScreenState extends State<InviteScreen> {
                             await Clipboard.setData(
                                 ClipboardData(text: code));
                             if (context.mounted) {
-                              showMessage(context, 'রেফারেল কোড কপি হয়েছে!');
+                              showMessage(
+                                  context,
+                                  lang.t('রেফারেল কোড কপি হয়েছে।',
+                                      'Referral code copied.'));
                             }
                           },
                         ),
@@ -128,18 +137,19 @@ class _InviteScreenState extends State<InviteScreen> {
                           color: AppColors.textMuted, fontSize: 12.5)),
                   const SizedBox(height: 16),
                   GradientButton(
-                    label: 'এখনই শেয়ার করুন',
+                    label: lang.t('এখনই শেয়ার করুন', 'Share Now'),
                     icon: Icons.share,
                     onPressed: () => Share.share(
-                      'CART3R-এ যোগ দিন! ডাটা এন্ট্রি টাস্ক করে আয় করুন। '
-                      'আমার রেফারেল লিংক: $_link',
+                      lang.t(
+                          'CART3R-এ যোগ দিন! ডাটা এন্ট্রি টাস্ক সম্পন্ন করে আয় করুন। আমার রেফারেল লিংক: $_link',
+                          'Join CART3R and earn by completing data entry tasks. My referral link: $_link'),
                       subject: 'CART3R Invite',
                     ),
                   ),
                   const SizedBox(height: 22),
-                  const Text('রেফারেল পরিসংখ্যান',
-                      style:
-                          TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+                  Text(lang.t('রেফারেল পরিসংখ্যান', 'Referral Statistics'),
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 10),
                   Row(
                     children: [
@@ -154,9 +164,9 @@ class _InviteScreenState extends State<InviteScreen> {
                                   style: const TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w800)),
-                              const Text('মোট রেফারেল',
-                                  style:
-                                      TextStyle(color: AppColors.textMuted)),
+                              Text(lang.t('মোট রেফারেল', 'Total Referrals'),
+                                  style: const TextStyle(
+                                      color: AppColors.textMuted)),
                             ],
                           ),
                         ),
@@ -173,9 +183,9 @@ class _InviteScreenState extends State<InviteScreen> {
                                   style: const TextStyle(
                                       fontSize: 19,
                                       fontWeight: FontWeight.w800)),
-                              const Text('মোট বোনাস',
-                                  style:
-                                      TextStyle(color: AppColors.textMuted)),
+                              Text(lang.t('মোট বোনাস', 'Total Bonus'),
+                                  style: const TextStyle(
+                                      color: AppColors.textMuted)),
                             ],
                           ),
                         ),
@@ -183,13 +193,15 @@ class _InviteScreenState extends State<InviteScreen> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const GlassCard(
+                  GlassCard(
                     child: Row(
                       children: [
-                        Icon(Icons.emoji_events, color: Color(0xFFFFC93C)),
-                        SizedBox(width: 10),
+                        const Icon(Icons.emoji_events,
+                            color: Color(0xFFFFC93C)),
+                        const SizedBox(width: 10),
                         Expanded(
-                          child: Text('বেশি রেফার করুন, বেশি আয় করুন!'),
+                          child: Text(lang.t('যত বেশি রেফার করবেন, আয় তত বেশি!',
+                              'The more you refer, the more you earn!')),
                         ),
                       ],
                     ),
