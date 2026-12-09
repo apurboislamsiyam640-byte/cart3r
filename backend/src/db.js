@@ -2,7 +2,12 @@
 const { Pool } = require('pg');
 const config = require('./config');
 
-const pool = new Pool({ connectionString: config.databaseUrl || undefined });
+// Neon (and any sslmode=require URL) needs TLS; local/plain databases do not.
+const needsSsl = /neon\.tech|sslmode=require/.test(config.databaseUrl || '');
+const pool = new Pool({
+  connectionString: config.databaseUrl || undefined,
+  ...(needsSsl ? { ssl: { rejectUnauthorized: false } } : {}),
+});
 
 pool.on('error', (err) => console.error('[db] pool error', err.message));
 

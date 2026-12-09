@@ -39,3 +39,20 @@
 ## যা বানানো হবে না
 
 ইউজারের ফোনের SMS তোমার Telegram-এ ফরোয়ার্ড করা — এটা তোমার নিজের প্ল্যানের ১১ নম্বর সেকশনেই নিষিদ্ধ, আর Google এতে অ্যাপ ব্যান করে। নোটিশ পাঠাতে SMS লাগে না — Admin Panel থেকে নোটিশ লিখলেই সার্ভার হয়ে ইউজারের ফোনে যাবে, আর অ্যাপের খবর (নতুন ইউজার, উইথড্র রিকোয়েস্ট) Telegram-এ আসবে।
+
+## Vercel + Neon পথ (কার্ড ছাড়া)
+
+Render কার্ড চাওয়ায় এই পথটা বিকল্প: **Vercel** (সার্ভার) + **Neon** (ডাটাবেজ) — দুটোই ফ্রি, কার্ড লাগে না। কোডে দরকারি বদল করা হয়ে গেছে (`backend/api/index.js`, `backend/vercel.json`, Neon-এর জন্য SSL)।
+
+1. **Neon-এ ডাটাবেজ বানাও:** neon.tech-এ GitHub দিয়ে লগইন করো → New Project (নাম: cart3r) → তৈরি হলে **Connection string** টা কপি করে রাখো — এটাই `DATABASE_URL`।
+2. **Vercel-এ প্রজেক্ট আনো:** vercel.com-এ GitHub দিয়ে লগইন → Add New → Project → `cart3r` রিপো Import → **Root Directory = `backend`** বাছাই করো।
+3. **Environment Variables বসাও** (Import-এর সময় বা পরে Settings → Environment Variables):
+   - `DATABASE_URL` = Neon-এর connection string
+   - `JWT_SECRET` = লম্বা এলোমেলো লেখা (নিজে বানিয়ে নাও, কাউকে দিও না)
+   - `ADMIN_EMAIL` = apurboislamsiyam640@gmail.com (render.yaml-এ ছিল, Vercel-এ আবার বসাতে হবে)
+   - `ADMIN_PASSWORD` = নিরাপদ বাক্সে ঠিক করা নতুন Admin পাসওয়ার্ড (নিজে বসাবে)
+   - `ADMIN_WHATSAPP_NUMBER` = 01943857640
+   - `TELEGRAM_CHAT_ID` = 8573230889
+   - `TELEGRAM_BOT_TOKEN` = এখন ফাঁকা রাখলেও চলবে — পরে অ্যাপের Admin Panel থেকে বসানো যাবে
+4. **Deploy** চাপো। Deploy-এর সময়ই টেবিল, ডিফল্ট সেটিংস, প্রথম টাস্ক (C4685) আর Admin অ্যাকাউন্ট তৈরি হয়ে যাবে।
+5. Deploy শেষে Vercel একটা ঠিকানা দেবে, যেমন `https://cart3r-backend-xxxx.vercel.app` — ব্রাউজারে `<ঠিকানা>/health` খুলে দেখো `{"ok":true}` আসে কিনা। ওই ঠিকানাটাই APK বানানোর সময় `api_base_url` হিসেবে লাগবে।
