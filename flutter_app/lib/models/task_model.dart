@@ -6,12 +6,40 @@ enum TaskCategory {
   video,
   appInstall,
   imageTagging,
+  facebook,
+  youtube,
+  instagram,
+  whatsapp,
+  gmail,
   other,
 }
 
 extension TaskCategoryX on TaskCategory {
-  /// Only Data Entry is live at launch; everything else is "Coming Soon".
-  bool get isLive => this == TaskCategory.dataEntry;
+  /// The API name the server stores in tasks.category.
+  String get apiName => switch (this) {
+        TaskCategory.dataEntry => 'data_entry',
+        TaskCategory.survey => 'survey',
+        TaskCategory.video => 'video',
+        TaskCategory.appInstall => 'app_install',
+        TaskCategory.imageTagging => 'image_tagging',
+        TaskCategory.facebook => 'facebook',
+        TaskCategory.youtube => 'youtube',
+        TaskCategory.instagram => 'instagram',
+        TaskCategory.whatsapp => 'whatsapp',
+        TaskCategory.gmail => 'gmail',
+        TaskCategory.other => 'other',
+      };
+
+  /// The five social categories added in v1.1.6 at the owner's request.
+  /// They show as "Coming Soon" (English) with brand badges until the
+  /// admin publishes a task under the category — then the tasks are live
+  /// like any other category, with no app update needed.
+  bool get isSocial =>
+      this == TaskCategory.facebook ||
+      this == TaskCategory.youtube ||
+      this == TaskCategory.instagram ||
+      this == TaskCategory.whatsapp ||
+      this == TaskCategory.gmail;
 
   String get labelBn => switch (this) {
         TaskCategory.dataEntry => 'ডাটা এন্ট্রি',
@@ -19,6 +47,11 @@ extension TaskCategoryX on TaskCategory {
         TaskCategory.video => 'ভিডিও',
         TaskCategory.appInstall => 'অ্যাপ ইনস্টল',
         TaskCategory.imageTagging => 'ইমেজ ট্যাগিং',
+        TaskCategory.facebook => 'Facebook',
+        TaskCategory.youtube => 'YouTube',
+        TaskCategory.instagram => 'Instagram',
+        TaskCategory.whatsapp => 'WhatsApp',
+        TaskCategory.gmail => 'Gmail',
         TaskCategory.other => 'অন্যান্য',
       };
 
@@ -28,6 +61,11 @@ extension TaskCategoryX on TaskCategory {
         'video' => TaskCategory.video,
         'app_install' || 'appInstall' => TaskCategory.appInstall,
         'image_tagging' || 'imageTagging' => TaskCategory.imageTagging,
+        'facebook' => TaskCategory.facebook,
+        'youtube' => TaskCategory.youtube,
+        'instagram' => TaskCategory.instagram,
+        'whatsapp' => TaskCategory.whatsapp,
+        'gmail' => TaskCategory.gmail,
         _ => TaskCategory.other,
       };
 }
@@ -49,6 +87,9 @@ class AppTask {
   /// null = not started; started | submitted | approved | rejected | completed
   final String? myStatus;
 
+  /// Optional task image (base64 JPEG) attached by the admin.
+  final String? imageData;
+
   const AppTask({
     required this.id,
     required this.title,
@@ -61,7 +102,10 @@ class AppTask {
     this.deadline,
     this.category = TaskCategory.dataEntry,
     this.myStatus,
+    this.imageData,
   });
+
+  bool get hasImage => imageData != null && imageData!.isNotEmpty;
 
   factory AppTask.fromJson(Map<String, dynamic> json) => AppTask(
         id: json['id']?.toString() ?? '',
@@ -83,5 +127,6 @@ class AppTask {
             : null,
         category: TaskCategoryX.fromApi(json['category']?.toString()),
         myStatus: json['myStatus']?.toString(),
+        imageData: (json['imageData'] ?? json['image_data'])?.toString(),
       );
 }

@@ -544,16 +544,19 @@ class ApiService {
     int estimatedMinutes = 0,
     String instructions = '',
     DateTime? deadline,
+    String category = 'data_entry',
+    String? imageData,
   }) async {
     final data = await _postMap('/admin/tasks', {
       'title': title,
       'description': description,
-      'category': 'data_entry',
+      'category': category,
       'workUrl': workUrl,
       'reward': reward,
       'estimatedMinutes': estimatedMinutes,
       'instructions': instructions,
       if (deadline != null) 'deadline': deadline.toIso8601String(),
+      if (imageData != null && imageData.isNotEmpty) 'imageData': imageData,
       'published': true,
     });
     return AppTask.fromJson(data);

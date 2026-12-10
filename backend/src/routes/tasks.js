@@ -6,7 +6,6 @@ const { fail, toTaka, asyncRoute } = require('../utils');
 const telegram = require('../services/telegram');
 
 const router = express.Router();
-const ACTIVE_CATEGORY = 'data_entry'; // only Data Entry is live in v1
 
 function taskView(t) {
   const workUrl = t.google_sheets_url || t.google_forms_url || '';
@@ -20,6 +19,7 @@ function taskView(t) {
     workUrl, sheetUrl: t.google_sheets_url || '', formUrl: t.google_forms_url || '',
     submissionInstructions: t.submission_instructions || '',
     estimatedMinutes: t.estimated_minutes || 0, createdAt: t.created_at,
+    imageData: t.image_data ?? null,
   };
   // Present only when the query joined the caller's own submission (list view).
   // The app calls the in-progress state 'started'; the DB calls it 'running'.
@@ -62,20 +62,25 @@ async function taskLimitBlock(userId, db) {
   return { message: TASK_LIMIT_MESSAGE, limitReached: true, retryAfterMinutes };
 }
 
-// List published tasks. Any category other than Data Entry is "coming soon".
+// List published tasks. With no category parameter this returns every
+// published task of every category (the app decides which categories to
+// show as "Coming Soon" — the ones with no published tasks). A category
+// parameter narrows the list to that category. Any category the admin
+// publishes tasks under is live: users can start and submit it.
 router.get('/', requireAuth, asyncRoute(async (req, res) => {
-  const category = String(req.query.category || ACTIVE_CATEGORY);
-  if (category !== ACTIVE_CATEGORY) {
-    return res.json({ coming_soon: true, category, tasks: [], items: [] });
-  }
-  const { rows } = await pool.query(
-    `SELECT t.*, s.status AS my_status FROM tasks t
-     LEFT JOIN task_submissions s ON s.task_id = t.id AND s.user_id = $2
-     WHERE t.status='published' AND t.category=$1 ORDER BY t.created_at DESC`, [category, req.user.id]
-  );
+  const category = req.query.category ? String(req.query.category) : null;
+  const { rows } = category
+    ? await pool.query(
+        `SELECT t.*, s.status AS my_status FROM tasks t
+         LEFT JOIN task_submissions s ON s.task_id = t.id AND s.user_id = $2
+         WHERE t.status='published' AND t.category=$1 ORDER BY t.created_at DESC`, [category, req.user.id])
+    : await pool.query(
+        `SELECT t.*, s.status AS my_status FROM tasks t
+         LEFT JOIN task_submissions s ON s.task_id = t.id AND s.user_id = $1
+         WHERE t.status='published' ORDER BY t.created_at DESC`, [req.user.id]);
   const list = rows.map(taskView);
   // `items` is the list key the Flutter app's list parser reads.
-  res.json({ coming_soon: false, category, tasks: list, items: list });
+  res.json({ coming_soon: false, category: category || 'all', tasks: list, items: list });
 }));
 
 router.get('/mine', requireAuth, asyncRoute(async (req, res) => {
@@ -99,7 +104,6 @@ router.get('/:id', requireAuth, asyncRoute(async (req, res) => {
 router.post('/:id/start', requireAuth, asyncRoute(async (req, res) => {
   const task = (await pool.query("SELECT * FROM tasks WHERE id=$1 AND status='published'", [req.params.id])).rows[0];
   if (!task) throw fail(404, 'Task not found');
-  if (task.category !== ACTIVE_CATEGORY) throw fail(400, 'This task category is coming soon');
   if (task.deadline && new Date(task.deadline) < new Date()) throw fail(400, 'Task deadline has passed');
   const limitBlock = await taskLimitBlock(req.user.id);
   if (limitBlock) return res.status(429).json(limitBlock);

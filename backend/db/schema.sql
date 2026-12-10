@@ -100,7 +100,8 @@ CREATE TABLE IF NOT EXISTS tasks (
   title           TEXT NOT NULL,
   description     TEXT NOT NULL DEFAULT '',
   category        TEXT NOT NULL DEFAULT 'data_entry' CHECK (category IN (
-                    'data_entry','survey','video','app_install','image_tagging','other')),
+                    'data_entry','survey','video','app_install','image_tagging','other',
+                    'facebook','youtube','instagram','whatsapp','gmail')),
   google_sheets_url TEXT,
   google_forms_url  TEXT,
   instructions    TEXT NOT NULL DEFAULT '',
@@ -336,3 +337,14 @@ CREATE TABLE IF NOT EXISTS banners (
   created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_banners_active_expiry ON banners(is_active, expires_at);
+
+-- ------------------------------------------------- Social task categories + task images (v1.1.6)
+-- The admin can now publish tasks under social categories (Facebook,
+-- YouTube, Instagram, WhatsApp, Gmail) and attach one image per task.
+-- The category CHECK on an existing table is not changed by the CREATE
+-- TABLE above, so it is replaced explicitly here (idempotent).
+ALTER TABLE tasks ADD COLUMN IF NOT EXISTS image_data TEXT;
+ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_category_check;
+ALTER TABLE tasks ADD CONSTRAINT tasks_category_check CHECK (category IN (
+  'data_entry','survey','video','app_install','image_tagging','other',
+  'facebook','youtube','instagram','whatsapp','gmail'));

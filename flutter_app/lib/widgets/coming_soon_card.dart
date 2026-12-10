@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../models/task_model.dart';
 import '../theme/app_theme.dart';
+import 'brand_badge.dart';
 import 'common_widgets.dart';
 
 /// Shows the animated "শীঘ্রই আসছে" explanation dialog used by both the
@@ -195,7 +196,11 @@ class _ComingSoonCardState extends State<ComingSoonCard>
 
 /// "শীঘ্রই আসছে" badge with a moving shimmer highlight + gentle pulse.
 class ShimmerBadge extends StatefulWidget {
-  const ShimmerBadge({super.key});
+  /// Badge text. Defaults to the Bengali "শীঘ্রই আসছে"; the social task
+  /// rows pass the English "Coming Soon" at the owner's request.
+  final String label;
+
+  const ShimmerBadge({super.key, this.label = 'শীঘ্রই আসছে'});
 
   @override
   State<ShimmerBadge> createState() => _ShimmerBadgeState();
@@ -255,14 +260,14 @@ class _ShimmerBadgeState extends State<ShimmerBadge>
                 end: Alignment.centerRight,
               ),
             ),
-            child: const Row(
+            child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Icon(Icons.schedule, size: 12, color: Colors.white),
-                SizedBox(width: 4),
+                const Icon(Icons.schedule, size: 12, color: Colors.white),
+                const SizedBox(width: 4),
                 Text(
-                  'শীঘ্রই আসছে',
-                  style: TextStyle(
+                  widget.label,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
@@ -274,6 +279,89 @@ class _ShimmerBadgeState extends State<ShimmerBadge>
           ),
         );
       },
+    );
+  }
+}
+
+/// Coming Soon row for a social task category (Facebook / YouTube /
+/// Instagram / WhatsApp / Gmail): brand badge on the left, the brand
+/// name, and an English "Coming Soon" pill (the owner's explicit
+/// choice). Shown only while the admin has not published any task under
+/// the category; once a task exists, it appears as a normal live task.
+class SocialComingSoonRow extends StatelessWidget {
+  final TaskCategory category;
+
+  const SocialComingSoonRow({super.key, required this.category});
+
+  void _showDialog(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0.85, end: 1),
+        duration: const Duration(milliseconds: 260),
+        curve: Curves.easeOutBack,
+        builder: (context, scale, child) =>
+            Transform.scale(scale: scale, child: child),
+        child: AlertDialog(
+          backgroundColor: AppColors.navyCard,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              BrandBadge(category: category, size: 54),
+              const SizedBox(height: 12),
+              Text('${category.labelBn} — Coming Soon!',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(
+                      fontSize: 17, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              const Text(
+                'এই ধরনের টাস্ক এখনো চালু হয়নি। চালু হলে নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.textMuted),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('ঠিক আছে'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: GlassCard(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        onTap: () => _showDialog(context),
+        child: Row(
+          children: [
+            BrandBadge(category: category),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(category.labelBn,
+                      style: const TextStyle(
+                          fontSize: 14.5, fontWeight: FontWeight.w700)),
+                  const Text('Coming Soon',
+                      style:
+                          TextStyle(color: AppColors.textMuted, fontSize: 12)),
+                ],
+              ),
+            ),
+            const ShimmerBadge(label: 'Coming Soon'),
+          ],
+        ),
+      ),
     );
   }
 }

@@ -31,6 +31,7 @@ class AdminPanelScreen extends StatefulWidget {
 class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Map<String, dynamic>? _stats;
   bool _loading = true;
+  int _supportUnread = 0;
 
   @override
   void initState() {
@@ -39,8 +40,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   }
 
   Future<void> _load() async {
+    final api = context.read<ApiService>();
     try {
-      final stats = await context.read<ApiService>().adminStats();
+      final stats = await api.adminStats();
       if (mounted) {
         setState(() {
           _stats = stats;
@@ -49,6 +51,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+    // Unread support messages get a badge on the support tile, so the
+    // owner can see new user messages the moment he opens the panel.
+    try {
+      final conversations = await api.adminSupportConversations();
+      final unread =
+          conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
+      if (mounted) setState(() => _supportUnread = unread);
+    } catch (_) {
+      // Badge is best-effort; the panel itself must never fail over it.
     }
   }
 
@@ -137,7 +149,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               _AdminTile(
                 icon: Icons.add_task,
                 title: 'নতুন টাস্ক তৈরি',
-                subtitle: 'Google Sheets / Forms লিংকসহ',
+                subtitle: 'সব ধরনের টাস্ক — ছবি ও লিংকসহ',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminTaskCreateScreen())),
               ),
@@ -150,7 +162,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               _AdminTile(
                 icon: Icons.support_agent_outlined,
                 title: 'সাপোর্ট মেসেজ',
-                subtitle: 'ইউজারদের মেসেজ পড়ুন ও উত্তর দিন',
+                badgeCount: _supportUnread,
+                subtitle: _supportUnread > 0
+                    ? '$_supportUnreadটি নতুন মেসেজ এসেছে — পড়ুন ও উত্তর দিন'
+                    : 'ইউজারদের মেসেজ পড়ুন ও উত্তর দিন',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminSupportScreen())),
               ),
@@ -286,11 +301,13 @@ class _AdminTile extends StatelessWidget {
   final String title;
   final String subtitle;
   final VoidCallback onTap;
+  final int badgeCount;
   const _AdminTile({
     required this.icon,
     required this.title,
     required this.subtitle,
     required this.onTap,
+    this.badgeCount = 0,
   });
 
   @override
@@ -312,8 +329,31 @@ class _AdminTile extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title,
-                      style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(title,
+                            style:
+                                const TextStyle(fontWeight: FontWeight.w700)),
+                      ),
+                      if (badgeCount > 0) ...[
+                        const SizedBox(width: 8),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 7, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: Colors.redAccent,
+                            borderRadius: BorderRadius.circular(999),
+                          ),
+                          child: Text('$badgeCount',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800)),
+                        ),
+                      ],
+                    ],
+                  ),
                   Text(subtitle,
                       style: const TextStyle(
                           color: AppColors.textMuted, fontSize: 12.5)),

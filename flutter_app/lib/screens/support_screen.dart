@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -31,16 +33,22 @@ class _SupportScreenState extends State<SupportScreen> {
   bool _sending = false;
   String? _error;
   String _supportWhatsapp = _fallbackWhatsapp;
+  Timer? _refreshTimer;
 
   @override
   void initState() {
     super.initState();
     _load();
     _loadWhatsapp();
+    // Admin replies appear on their own while this screen is open —
+    // no manual refresh needed (owner's request).
+    _refreshTimer =
+        Timer.periodic(const Duration(seconds: 20), (_) => _load(silent: true));
   }
 
   @override
   void dispose() {
+    _refreshTimer?.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -57,19 +65,20 @@ class _SupportScreenState extends State<SupportScreen> {
     }
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool silent = false}) async {
     try {
       final thread = await context.read<ApiService>().supportThread();
       if (mounted) {
+        final changed = thread.length != _messages.length;
         setState(() {
           _messages = thread;
           _loading = false;
           _error = null;
         });
-        _scrollToBottom();
+        if (!silent || changed) _scrollToBottom();
       }
     } on ApiException catch (e) {
-      if (mounted) {
+      if (mounted && !silent) {
         setState(() {
           _error = e.message;
           _loading = false;

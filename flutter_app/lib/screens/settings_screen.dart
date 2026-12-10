@@ -3,12 +3,12 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_strings.dart';
-import '../models/app_notification.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../admin/admin_gate_screen.dart';
+import '../admin/admin_panel_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
 import 'support_screen.dart';
@@ -155,10 +155,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
             const SizedBox(height: 10),
             const Divider(color: Colors.white12),
             const SizedBox(height: 6),
-            // -------- Locked Admin Panel entry --------
+            // -------- Admin Panel entry --------
+            // The owner asked for one-tap entry: when the signed-in
+            // account IS the admin, the panel opens directly (the
+            // server still enforces the admin role on every admin API
+            // call, and the account login itself is the protection).
+            // The password gate remains for any other account.
             GlassCard(
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const AdminGateScreen())),
+              onTap: () {
+                final auth = context.read<AuthProvider>();
+                if (auth.user?.isAdmin ?? false) {
+                  auth.setAdminVerified(true);
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const AdminPanelScreen()));
+                } else {
+                  Navigator.of(context).push(MaterialPageRoute(
+                      builder: (_) => const AdminGateScreen()));
+                }
+              },
               child: Row(
                 children: [
                   Icon(Icons.admin_panel_settings,

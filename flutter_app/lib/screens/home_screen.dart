@@ -22,6 +22,7 @@ import '../widgets/fade_slide_in.dart';
 import 'invite_screen.dart';
 import 'notifications_screen.dart';
 import 'settings_screen.dart';
+import 'support_screen.dart';
 import 'tasks_screen.dart';
 import 'withdraw_screen.dart';
 
@@ -511,6 +512,43 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ),
             ],
+          ),
+          const SizedBox(height: 12),
+          // Support Center right on the dashboard (owner's request):
+          // users no longer have to hunt for it inside Settings.
+          GlassCard(
+            onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const SupportScreen())),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            child: Row(
+              children: [
+                IconTile(
+                  icon: Icons.support_agent_outlined,
+                  color: AppColors.cyan,
+                  size: 42,
+                  iconSize: 22,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(lang.t('সাপোর্ট সেন্টার', 'Support Center'),
+                          style: const TextStyle(
+                              fontSize: 14.5, fontWeight: FontWeight.w700)),
+                      Text(
+                        lang.t('সমস্যা হলে এখান থেকে আমাদের মেসেজ করুন',
+                            'Message us here if you need help'),
+                        style: const TextStyle(
+                            color: AppColors.textMuted, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+                const Icon(Icons.chevron_right,
+                    size: 18, color: AppColors.textMuted),
+              ],
+            ),
           ),
           const SizedBox(height: 20),
         ],

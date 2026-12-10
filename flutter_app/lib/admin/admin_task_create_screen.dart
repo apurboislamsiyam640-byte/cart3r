@@ -1,7 +1,13 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../models/task_model.dart';
 import '../services/api_service.dart';
 import '../widgets/common_widgets.dart';
 
@@ -26,6 +32,9 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
   final _minutes = TextEditingController(text: '15');
   DateTime? _deadline;
   bool _saving = false;
+  TaskCategory _category = TaskCategory.dataEntry;
+  String? _imageData;
+  bool _picking = false;
 
   @override
   void dispose() {
@@ -42,6 +51,52 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
     super.dispose();
   }
 
+  Future<void> _pickImage() async {
+    setState(() => _picking = true);
+    try {
+      final picked =
+          await ImagePicker().pickImage(source: ImageSource.gallery);
+      if (picked == null) return;
+      final raw = await picked.readAsBytes();
+      final processed = _processImage(raw);
+      if (processed == null) {
+        if (mounted) {
+          showMessage(context, 'এই ছবিটি ব্যবহার করা যাচ্ছে না। অন্য একটি ছবি বেছে নিন।',
+              error: true);
+        }
+        return;
+      }
+      if (mounted) setState(() => _imageData = processed);
+    } catch (_) {
+      if (mounted) {
+        showMessage(context, 'ছবি বেছে নেওয়া যায়নি। আবার চেষ্টা করুন।',
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
+  /// Same downscale pipeline as the banner form: max width 1080,
+  /// re-encode as JPEG under the server's 800 KB cap. Null when the
+  /// bytes are not a decodable image.
+  String? _processImage(Uint8List raw) {
+    final decoded = img.decodeImage(raw);
+    if (decoded == null) return null;
+    var out = decoded;
+    if (out.width > 1080) out = img.copyResize(out, width: 1080);
+    for (final quality in [85, 70, 55, 40]) {
+      final bytes = img.encodeJpg(out, quality: quality);
+      if (bytes.length <= 750 * 1024) return base64Encode(bytes);
+    }
+    final smaller = img.copyResize(out, width: 720);
+    for (final quality in [70, 55, 40]) {
+      final bytes = img.encodeJpg(smaller, quality: quality);
+      if (bytes.length <= 750 * 1024) return base64Encode(bytes);
+    }
+    return base64Encode(img.encodeJpg(smaller, quality: 30));
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
@@ -54,6 +109,8 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
             estimatedMinutes: int.tryParse(_minutes.text.trim()) ?? 0,
             instructions: _instructions.text.trim(),
             deadline: _deadline,
+            category: _category.apiName,
+            imageData: _imageData,
           );
       if (mounted) {
         final lang = context.read<LanguageController>();
@@ -103,13 +160,31 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                       : null,
                 ),
                 const SizedBox(height: 14),
+                DropdownButtonFormField<TaskCategory>(
+                  value: _category,
+                  decoration: InputDecoration(
+                      labelText: lang.t('টাস্কের ধরন', 'Task Category')),
+                  items: [
+                    for (final c in TaskCategory.values)
+                      DropdownMenuItem(value: c, child: Text(c.labelBn)),
+                  ],
+                  onChanged: (v) =>
+                      setState(() => _category = v ?? TaskCategory.dataEntry),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  lang.t(
+                      'Facebook / YouTube / Instagram / WhatsApp / Gmail বেছে দিলে ওই ধরনের টাস্ক সবার টাস্ক তালিকায় চালু হয়ে যাবে (Coming Soon সরে যাবে)।',
+                      'Choosing Facebook / YouTube / Instagram / WhatsApp / Gmail publishes the task under that type in everyone\'s task list (its Coming Soon row disappears).'),
+                  style: const TextStyle(color: Colors.white60, fontSize: 12.5),
+                ),
+                const SizedBox(height: 14),
                 TextFormField(
                   controller: _workUrl,
                   keyboardType: TextInputType.url,
                   decoration: InputDecoration(
-                    labelText: lang.t('Google Sheets / Forms লিংক',
-                        'Google Sheets / Forms Link'),
-                    hintText: 'https://docs.google.com/...',
+                    labelText: lang.t('কাজের লিংক', 'Work Link'),
+                    hintText: 'https://...',
                   ),
                   validator: (v) {
                     final value = (v ?? '').trim();
@@ -122,8 +197,8 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                 const SizedBox(height: 8),
                 Text(
                   lang.t(
-                      'লিংকটির শেয়ারিং সেটিং এমনভাবে রাখুন যাতে সব ইউজার এটি খুলতে পারেন। সেভ করা মাত্রই টাস্কটি সব ইউজারের ড্যাশবোর্ডে দেখা যাবে।',
-                      'Set the link\'s sharing settings so that all users can open it. As soon as you save, the task will appear on every user\'s dashboard.'),
+                      'ইউজার এই লিংক খুলে কাজটি করবে। লিংকটি যেন সবাই খুলতে পারে এমনভাবে শেয়ার করুন। সেভ করা মাত্রই টাস্কটি সব ইউজারের টাস্ক তালিকায় দেখা যাবে।',
+                      'Users open this link to do the work. Share it so everyone can open it. As soon as you save, the task appears in every user\'s task list.'),
                   style: const TextStyle(color: Colors.white60, fontSize: 12.5),
                 ),
                 const SizedBox(height: 14),
@@ -163,6 +238,31 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                     ),
                   ],
                 ),
+                const SizedBox(height: 14),
+                if (_imageData != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(base64Decode(_imageData!),
+                        height: 160, width: double.infinity, fit: BoxFit.cover),
+                  ),
+                  const SizedBox(height: 8),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton.icon(
+                      onPressed: () => setState(() => _imageData = null),
+                      icon: const Icon(Icons.delete_outline, size: 18),
+                      label: Text(lang.t('ছবি সরান', 'Remove image')),
+                    ),
+                  ),
+                ] else
+                  OutlinedButton.icon(
+                    onPressed: _picking ? null : _pickImage,
+                    icon: const Icon(Icons.image_outlined),
+                    label: Text(_picking
+                        ? lang.t('ছবি তৈরি হচ্ছে...', 'Preparing image...')
+                        : lang.t('টাস্কের ছবি যোগ করুন (ঐচ্ছিক)',
+                            'Add a task image (optional)')),
+                  ),
                 const SizedBox(height: 14),
                 OutlinedButton.icon(
                   onPressed: () async {

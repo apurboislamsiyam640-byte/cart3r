@@ -87,8 +87,11 @@ class _TasksScreenState extends State<TasksScreen> {
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageController>();
-    final live =
-        _tasks.where((t) => t.category.isLive).where(_matches).toList();
+    // Every published task is live now, whatever its category. A
+    // category shows a "Coming Soon" row only while the admin has not
+    // published any task under it.
+    final live = _tasks.where(_matches).toList();
+    final presentCategories = _tasks.map((t) => t.category).toSet();
     final featured = live.isNotEmpty ? live.first : null;
     final rest = live.length > 1 ? live.sublist(1) : <AppTask>[];
 
@@ -183,8 +186,8 @@ class _TasksScreenState extends State<TasksScreen> {
                                 child: EmptyState(
                                   icon: Icons.assignment_outlined,
                                   message: lang.t(
-                                      'এখন কোনো ডাটা এন্ট্রি টাস্ক নেই। নতুন টাস্ক এলে নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
-                                      'No data entry task is available right now. You will be notified when a new task arrives.'),
+                                      'এখন কোনো টাস্ক নেই। নতুন টাস্ক এলে নোটিফিকেশনে জানিয়ে দেওয়া হবে।',
+                                      'No task is available right now. You will be notified when a new task arrives.'),
                                 ),
                               ),
                             if (featured != null)
@@ -208,26 +211,54 @@ class _TasksScreenState extends State<TasksScreen> {
                                 style: const TextStyle(
                                     fontSize: 15, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 10),
-                            const ComingSoonRow(
-                              category: TaskCategory.survey,
-                              icon: Icons.fact_check,
-                              color: AppColors.green,
-                            ),
-                            const ComingSoonRow(
-                              category: TaskCategory.video,
-                              icon: Icons.play_circle_fill,
-                              color: AppColors.pink,
-                            ),
-                            const ComingSoonRow(
-                              category: TaskCategory.appInstall,
-                              icon: Icons.download,
-                              color: AppColors.orange,
-                            ),
-                            const ComingSoonRow(
-                              category: TaskCategory.imageTagging,
-                              icon: Icons.image,
-                              color: AppColors.cyan,
-                            ),
+                            if (!presentCategories
+                                .contains(TaskCategory.survey))
+                              const ComingSoonRow(
+                                category: TaskCategory.survey,
+                                icon: Icons.fact_check,
+                                color: AppColors.green,
+                              ),
+                            if (!presentCategories
+                                .contains(TaskCategory.video))
+                              const ComingSoonRow(
+                                category: TaskCategory.video,
+                                icon: Icons.play_circle_fill,
+                                color: AppColors.pink,
+                              ),
+                            if (!presentCategories
+                                .contains(TaskCategory.appInstall))
+                              const ComingSoonRow(
+                                category: TaskCategory.appInstall,
+                                icon: Icons.download,
+                                color: AppColors.orange,
+                              ),
+                            if (!presentCategories
+                                .contains(TaskCategory.imageTagging))
+                              const ComingSoonRow(
+                                category: TaskCategory.imageTagging,
+                                icon: Icons.image,
+                                color: AppColors.cyan,
+                              ),
+                            if (!presentCategories
+                                .contains(TaskCategory.facebook))
+                              const SocialComingSoonRow(
+                                  category: TaskCategory.facebook),
+                            if (!presentCategories
+                                .contains(TaskCategory.youtube))
+                              const SocialComingSoonRow(
+                                  category: TaskCategory.youtube),
+                            if (!presentCategories
+                                .contains(TaskCategory.instagram))
+                              const SocialComingSoonRow(
+                                  category: TaskCategory.instagram),
+                            if (!presentCategories
+                                .contains(TaskCategory.whatsapp))
+                              const SocialComingSoonRow(
+                                  category: TaskCategory.whatsapp),
+                            if (!presentCategories
+                                .contains(TaskCategory.gmail))
+                              const SocialComingSoonRow(
+                                  category: TaskCategory.gmail),
                             const SizedBox(height: 6),
                             GlassCard(
                               padding: const EdgeInsets.symmetric(

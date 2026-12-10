@@ -47,6 +47,37 @@ router.post('/users/:id/suspend', asyncRoute(async (req, res) => res.json({ user
 router.post('/users/:id/restore', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'active', 'admin.user_restore')) })));
 
 // ------------------------------------------------------------------ tasks
+const TASK_CATEGORIES = [
+  'data_entry', 'survey', 'video', 'app_install', 'image_tagging', 'other',
+  'facebook', 'youtube', 'instagram', 'whatsapp', 'gmail',
+];
+const TASK_IMAGE_MAX_BYTES = 800 * 1024;
+
+// A task image is OPTIONAL (unlike a banner image): absent/empty input
+// returns null. When present it is validated exactly like a banner image:
+// optional data-URI prefix, strict base64, <=800 KB decoded, JPEG magic.
+function cleanTaskImage(body) {
+  const raw = (body || {}).imageData !== undefined
+    ? (body || {}).imageData
+    : (body || {}).image_data;
+  if (raw === undefined || raw === null || String(raw).trim() === '') return null;
+  let s = String(raw).trim();
+  const dataUri = s.match(/^data:image\/[a-zA-Z0-9.+-]+;base64,(.*)$/s);
+  if (dataUri) s = dataUri[1];
+  s = s.replace(/\s+/g, '');
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(s) || s.length % 4 !== 0) {
+    throw fail(400, 'Invalid task image data');
+  }
+  const buf = Buffer.from(s, 'base64');
+  if (buf.length === 0 || buf.length > TASK_IMAGE_MAX_BYTES) {
+    throw fail(400, 'Task image is too large (max 800 KB)');
+  }
+  if (!(buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF)) {
+    throw fail(400, 'Task image must be a JPEG image');
+  }
+  return s;
+}
+
 router.post('/tasks', asyncRoute(async (req, res) => {
   const b = req.body || {};
   // Accept the Flutter app's field names as aliases: it sends a single
@@ -63,15 +94,18 @@ router.post('/tasks', asyncRoute(async (req, res) => {
   if (b.submissionInstructions !== undefined && b.submission_instructions === undefined) b.submission_instructions = b.submissionInstructions;
   if (!b.title) throw fail(400, 'title is required');
   const category = b.category || 'data_entry';
+  if (!TASK_CATEGORIES.includes(category)) throw fail(400, 'Unknown task category');
+  const imageData = cleanTaskImage(b);
   const defReward = Number(await getSetting(null, 'default_task_reward_paisa', 1000));
   const { rows } = await pool.query(
     `INSERT INTO tasks(title, description, category, google_sheets_url, google_forms_url, instructions,
-       submission_instructions, reward_paisa, estimated_minutes, deadline, status, created_by)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12) RETURNING *`,
+       submission_instructions, reward_paisa, estimated_minutes, deadline, status, created_by, image_data)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) RETURNING *`,
     [String(b.title).trim(), b.description || '', category, b.google_sheets_url || null, b.google_forms_url || null,
      b.instructions || '', b.submission_instructions || '',
      b.reward !== undefined ? toPaisa(b.reward) : defReward,
-     b.estimated_minutes || null, b.deadline || null, (b.publish || b.published) ? 'published' : 'draft', req.user.id]
+     b.estimated_minutes || null, b.deadline || null, (b.publish || b.published) ? 'published' : 'draft', req.user.id,
+     imageData]
   );
   await audit(pool, req.user.id, 'admin.task_create', 'task', rows[0].id, req.ip, {});
   // The app parses this response directly as the task object.
@@ -80,17 +114,27 @@ router.post('/tasks', asyncRoute(async (req, res) => {
 
 router.put('/tasks/:id', asyncRoute(async (req, res) => {
   const b = req.body || {};
+  if (b.category !== undefined && !TASK_CATEGORIES.includes(b.category)) {
+    throw fail(400, 'Unknown task category');
+  }
+  // image_data: key absent = keep, null/'' = clear, string = replace.
+  const imageTouched = b.imageData !== undefined || b.image_data !== undefined;
+  const imageData = imageTouched ? cleanTaskImage(b) : undefined;
   const { rows } = await pool.query(
     `UPDATE tasks SET
        title=COALESCE($2,title), description=COALESCE($3,description),
        google_sheets_url=COALESCE($4,google_sheets_url), google_forms_url=COALESCE($5,google_forms_url),
        instructions=COALESCE($6,instructions), submission_instructions=COALESCE($7,submission_instructions),
        reward_paisa=COALESCE($8,reward_paisa), estimated_minutes=COALESCE($9,estimated_minutes),
-       deadline=COALESCE($10,deadline), updated_at=now()
+       deadline=COALESCE($10,deadline),
+       category=COALESCE($11,category),
+       image_data=CASE WHEN $12 THEN $13 ELSE image_data END,
+       updated_at=now()
      WHERE id=$1 RETURNING *`,
     [req.params.id, b.title || null, b.description ?? null, b.google_sheets_url || null, b.google_forms_url || null,
      b.instructions ?? null, b.submission_instructions ?? null,
-     b.reward !== undefined ? toPaisa(b.reward) : null, b.estimated_minutes || null, b.deadline || null]
+     b.reward !== undefined ? toPaisa(b.reward) : null, b.estimated_minutes || null, b.deadline || null,
+     b.category || null, imageTouched, imageData ?? null]
   );
   if (!rows.length) throw fail(404, 'Task not found');
   res.json({ task: taskView(rows[0]) });

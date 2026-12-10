@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -138,6 +140,14 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             const SizedBox(height: 6),
             Text(task.description,
                 style: const TextStyle(color: AppColors.textMuted)),
+            if (task.hasImage) ...[
+              const SizedBox(height: 14),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(14),
+                child: Image.memory(base64Decode(task.imageData!),
+                    width: double.infinity, fit: BoxFit.cover),
+              ),
+            ],
             const SizedBox(height: 16),
             Row(
               children: [
