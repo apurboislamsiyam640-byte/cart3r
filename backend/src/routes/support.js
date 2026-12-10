@@ -96,7 +96,7 @@ adminRouter.get('/', asyncRoute(async (req, res) => {
     last_message_at: r.last_message_at, unread_count: r.unread_count,
     // camelCase aliases for the Flutter app.
     userId: r.user_id, userName: r.full_name, name: r.full_name,
-    userNo: r.user_no, lastMessage: r.last_message, lastSender: r.last_sender,
+    userNo: r.user_no == null ? null : Number(r.user_no), lastMessage: r.last_message, lastSender: r.last_sender,
     lastMessageAt: r.last_message_at, createdAt: r.last_message_at,
     unreadCount: r.unread_count,
   }));
@@ -114,7 +114,7 @@ adminRouter.get('/:userId', asyncRoute(async (req, res) => {
   );
   const list = await fetchThread(req.params.userId);
   res.json({
-    user: { id: user.id, name: user.full_name, full_name: user.full_name, userNo: user.user_no, user_no: user.user_no },
+    user: { id: user.id, name: user.full_name, full_name: user.full_name, userNo: user.user_no == null ? null : Number(user.user_no), user_no: user.user_no == null ? null : Number(user.user_no) },
     messages: list, items: list,
   });
 }));

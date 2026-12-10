@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 enum WithdrawMethod { bkash, nagad, rocket }
 
 extension WithdrawMethodX on WithdrawMethod {
@@ -47,7 +49,7 @@ class Withdrawal {
         id: json['id']?.toString() ?? '',
         method: WithdrawMethodX.fromApi(json['method']?.toString()),
         accountNumber: json['accountNumber']?.toString() ?? '',
-        amount: (json['amount'] as num?)?.toDouble() ?? 0,
+        amount: toDoubleOrNull(json['amount']) ?? 0,
         status: json['status']?.toString() ?? 'pending',
         userName: (json['user'] as Map?)?['name']?.toString() ??
             json['userName']?.toString(),

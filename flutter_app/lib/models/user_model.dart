@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 class AppUser {
   final String id;
   final String name;
@@ -62,8 +64,8 @@ class AppUser {
           json['phone']?.toString() ??
           '',
       referralCode: json['referralCode']?.toString() ?? '',
-      userNo: (json['userNo'] as num?)?.toInt() ??
-          (json['user_no'] as num?)?.toInt(),
+      userNo: toIntOrNull(json['userNo']) ??
+          toIntOrNull(json['user_no']),
       avatarData: (avatar == null || avatar.isEmpty) ? null : avatar,
       role: json['role']?.toString() ?? 'user',
       status: json['status']?.toString() ?? 'active',
@@ -72,9 +74,9 @@ class AppUser {
           json['telegramLinked'] == true || json['telegram_linked'] == true,
       telegramJoined:
           json['telegramJoined'] == true || json['telegram_joined'] == true,
-      totalTasks: (json['totalTasks'] as num?)?.toInt() ?? 0,
-      totalEarnings: (json['totalEarnings'] as num?)?.toDouble() ?? 0,
-      successRate: (json['successRate'] as num?)?.toDouble() ?? 0,
+      totalTasks: toIntOrNull(json['totalTasks']) ?? 0,
+      totalEarnings: toDoubleOrNull(json['totalEarnings']) ?? 0,
+      successRate: toDoubleOrNull(json['successRate']) ?? 0,
       createdAt: DateTime.tryParse(
           json['createdAt']?.toString() ?? json['created_at']?.toString() ?? ''),
     );

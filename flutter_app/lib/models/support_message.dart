@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 /// One message in the in-app support chat. The thread is a single flat
 /// stream per user; [sender] is 'user' or 'admin'.
 class SupportMessage {
@@ -55,16 +57,16 @@ class SupportConversation {
       userName: (json['userName'] ?? json['full_name'] ?? json['name'])
               ?.toString() ??
           '',
-      userNo: (json['userNo'] as num?)?.toInt() ??
-          (json['user_no'] as num?)?.toInt(),
+      userNo: toIntOrNull(json['userNo']) ??
+          toIntOrNull(json['user_no']),
       lastMessage:
           (json['lastMessage'] ?? json['last_message'])?.toString() ?? '',
       lastSender:
           (json['lastSender'] ?? json['last_sender'])?.toString() ?? 'user',
       lastMessageAt:
           rawDate == null ? null : DateTime.tryParse(rawDate.toString()),
-      unreadCount: (json['unreadCount'] as num?)?.toInt() ??
-          (json['unread_count'] as num?)?.toInt() ??
+      unreadCount: toIntOrNull(json['unreadCount']) ??
+          toIntOrNull(json['unread_count']) ??
           0,
     );
   }

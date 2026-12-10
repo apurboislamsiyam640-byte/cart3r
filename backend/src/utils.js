@@ -73,7 +73,12 @@ function userView(u) {
     last_login_at: u.last_login_at, created_at: u.created_at,
     // user_no: permanent sequential User ID. Display-only — no endpoint
     // accepts it as input, so it can never be changed through the API.
-    user_no: u.user_no ?? null,
+    // MUST be a JSON number: node-pg returns the bigint column as a
+    // string, and the app's original parser cast it with `as num?`,
+    // which threw on every login/register response (the real cause of
+    // the Dec 10 login freeze). The app now parses leniently too, but
+    // the wire format stays numeric for any older build.
+    user_no: u.user_no == null ? null : Number(u.user_no),
     // avatar_data: base64 JPEG from user_profiles, present only when the
     // caller joined the profile row (GET/PUT /auth/me, login). NULL/absent
     // everywhere else (e.g. admin lists) so list payloads stay small.
@@ -88,7 +93,7 @@ function userView(u) {
     name: u.full_name, email: u.gmail, whatsapp: u.whatsapp_number,
     referralCode: u.referral_code, verified: u.is_verified === true,
     createdAt: u.created_at,
-    userNo: u.user_no ?? null,
+    userNo: u.user_no == null ? null : Number(u.user_no),
     avatarData: u.avatar_data ?? null,
     telegramLinked: Boolean(u.telegram_user_id),
     telegramJoined: Boolean(u.telegram_joined_at),

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/json_num.dart';
 import 'package:provider/provider.dart';
 
 import '../services/api_service.dart';
@@ -51,7 +52,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
   }
 
-  num _num(String key) => (_stats?[key] as num?) ?? 0;
+  num _num(String key) => toDoubleOrNull(_stats?[key]) ?? 0;
 
   @override
   Widget build(BuildContext context) {

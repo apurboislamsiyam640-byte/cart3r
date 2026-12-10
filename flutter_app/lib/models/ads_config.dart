@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 /// Adsterra ads configuration, served by GET /settings under `ads` and
 /// edited by the owner in the Admin Panel (Admin → বিজ্ঞাপন (Ads)).
 ///
@@ -30,7 +32,7 @@ class AdBreakConfig {
   factory AdBreakConfig.fromJson(Map<String, dynamic> json) => AdBreakConfig(
         enabled: json['enabled'] == true || json['enabled']?.toString() == 'true',
         url: json['url']?.toString() ?? '',
-        maxPerDay: (json['maxPerDay'] as num?)?.toInt() ?? 1,
+        maxPerDay: toIntOrNull(json['maxPerDay']) ?? 1,
       );
 }
 

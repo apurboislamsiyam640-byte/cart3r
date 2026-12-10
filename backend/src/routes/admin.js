@@ -132,7 +132,7 @@ router.get('/submissions', asyncRoute(async (req, res) => {
   const list = rows.map((s) => ({
     ...s,
     userName: s.user_name,
-    userNo: s.user_no,
+    userNo: s.user_no == null ? null : Number(s.user_no),
     userWhatsapp: s.user_whatsapp,
     userGmail: s.user_gmail,
     taskTitle: s.task_title,
@@ -189,9 +189,9 @@ router.get('/referrals/pending', asyncRoute(async (req, res) => {
   const list = rows.map((r) => ({
     ...r,
     referrerName: r.referrer_name,
-    referrerUserNo: r.referrer_user_no,
+    referrerUserNo: r.referrer_user_no == null ? null : Number(r.referrer_user_no),
     referredName: r.referred_name,
-    referredUserNo: r.referred_user_no,
+    referredUserNo: r.referred_user_no == null ? null : Number(r.referred_user_no),
     referredWhatsapp: r.referred_whatsapp,
   }));
   res.json({ referrals: list, items: list });
@@ -218,7 +218,7 @@ router.get('/referrals/summary', asyncRoute(async (req, res) => {
     ...r,
     earned_paisa: Number(r.earned_paisa),
     userId: r.user_id,
-    userNo: r.user_no,
+    userNo: r.user_no == null ? null : Number(r.user_no),
     whatsappNumber: r.whatsapp_number,
     totalCount: r.total_count,
     approvedCount: r.approved_count,

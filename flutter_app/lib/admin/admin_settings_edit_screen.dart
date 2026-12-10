@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/json_num.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
@@ -90,7 +91,7 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
   }
 
   static String _takaFromPaisa(dynamic paisa, double fallbackTaka) {
-    final v = (paisa as num?)?.toDouble();
+    final v = toDoubleOrNull(paisa);
     final taka = v == null ? fallbackTaka : v / 100;
     return taka == taka.roundToDouble()
         ? taka.toInt().toString()
@@ -107,11 +108,11 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _minWithdraw.text = _takaFromPaisa(s['min_withdraw_paisa'], 200);
       _dailyBonus.text = _takaFromPaisa(s['daily_bonus_paisa'], 0);
       _minReferrals.text =
-          ((s['min_referrals_for_withdraw'] as num?)?.toInt() ?? 3).toString();
+          (toIntOrNull(s['min_referrals_for_withdraw']) ?? 3).toString();
       _taskLimitCount.text =
-          ((s['task_limit_count'] as num?)?.toInt() ?? 30).toString();
+          (toIntOrNull(s['task_limit_count']) ?? 30).toString();
       _taskLimitWindowHours.text =
-          ((s['task_limit_window_hours'] as num?)?.toInt() ?? 2).toString();
+          (toIntOrNull(s['task_limit_window_hours']) ?? 2).toString();
       _homeBanner.text = s['home_banner_text']?.toString() ?? '';
       _appNotice.text = s['app_notice_text']?.toString() ?? '';
       _supportWhatsapp.text = s['support_whatsapp']?.toString() ?? '';
@@ -119,7 +120,7 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _comingSoon.text = s['coming_soon_text']?.toString() ??
           context.read<LanguageController>().t('শীঘ্রই আসছে', 'Coming Soon');
       _latestVersionCode.text =
-          ((s['latest_version_code'] as num?)?.toInt() ?? 2).toString();
+          (toIntOrNull(s['latest_version_code']) ?? 2).toString();
       _latestVersionName.text = s['latest_version_name']?.toString() ?? '1.1.0';
       _updateUrl.text = s['update_url']?.toString() ??
           'https://github.com/apurboislamsiyam640-byte/cart3r/releases/latest/download/CART3R.apk';

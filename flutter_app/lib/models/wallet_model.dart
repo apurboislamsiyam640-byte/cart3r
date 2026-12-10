@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 class Wallet {
   final double totalBalance;
   final double availableBalance;
@@ -18,17 +20,17 @@ class Wallet {
   });
 
   factory Wallet.fromJson(Map<String, dynamic> json) => Wallet(
-        totalBalance: (json['totalBalance'] as num?)?.toDouble() ??
-            (json['balance'] as num?)?.toDouble() ??
+        totalBalance: toDoubleOrNull(json['totalBalance']) ??
+            toDoubleOrNull(json['balance']) ??
             0,
         availableBalance:
-            (json['availableBalance'] as num?)?.toDouble() ?? 0,
-        pendingBalance: (json['pendingBalance'] as num?)?.toDouble() ?? 0,
-        welcomeBonus: (json['welcomeBonus'] as num?)?.toDouble() ?? 0,
-        taskEarnings: (json['taskEarnings'] as num?)?.toDouble() ?? 0,
+            toDoubleOrNull(json['availableBalance']) ?? 0,
+        pendingBalance: toDoubleOrNull(json['pendingBalance']) ?? 0,
+        welcomeBonus: toDoubleOrNull(json['welcomeBonus']) ?? 0,
+        taskEarnings: toDoubleOrNull(json['taskEarnings']) ?? 0,
         referralEarnings:
-            (json['referralEarnings'] as num?)?.toDouble() ?? 0,
-        totalWithdrawn: (json['totalWithdrawn'] as num?)?.toDouble() ?? 0,
+            toDoubleOrNull(json['referralEarnings']) ?? 0,
+        totalWithdrawn: toDoubleOrNull(json['totalWithdrawn']) ?? 0,
       );
 }
 
@@ -59,7 +61,7 @@ class WalletTransaction {
             json['description']?.toString() ??
             json['type']?.toString() ??
             '',
-        amount: (json['amount'] as num?)?.toDouble() ?? 0,
+        amount: toDoubleOrNull(json['amount']) ?? 0,
         status: json['status']?.toString() ?? 'completed',
         createdAt: json['createdAt'] != null
             ? DateTime.tryParse(json['createdAt'].toString())

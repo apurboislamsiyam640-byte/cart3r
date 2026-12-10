@@ -1,4 +1,5 @@
 import 'ads_config.dart';
+import 'json_num.dart';
 import 'home_layout.dart';
 
 class AppNotification {
@@ -51,9 +52,9 @@ class ReferralInfo {
         link: json['link']?.toString() ??
             json['referralLink']?.toString() ??
             '',
-        totalReferrals: (json['totalReferrals'] as num?)?.toInt() ?? 0,
-        totalBonus: (json['totalBonus'] as num?)?.toDouble() ??
-            (json['totalReferralEarnings'] as num?)?.toDouble() ??
+        totalReferrals: toIntOrNull(json['totalReferrals']) ?? 0,
+        totalBonus: toDoubleOrNull(json['totalBonus']) ??
+            toDoubleOrNull(json['totalReferralEarnings']) ??
             0,
       );
 }
@@ -143,9 +144,9 @@ class AppSettings {
     // Camel-case keys arrive in taka from GET /settings; the *_paisa
     // snake-case keys (admin/raw settings shape) arrive in paisa.
     double money(String camel, String snakePaisa, double fallback) =>
-        (j[camel] as num?)?.toDouble() ??
-        ((j[snakePaisa] as num?)?.toDouble() != null
-            ? (j[snakePaisa] as num).toDouble() / 100
+        toDoubleOrNull(j[camel]) ??
+        (toDoubleOrNull(j[snakePaisa]) != null
+            ? (toDoubleOrNull(j[snakePaisa]) ?? 0) / 100
             : fallback);
     String text(String camel, String snake, String fallback) =>
         j[camel]?.toString() ?? j[snake]?.toString() ?? fallback;
@@ -154,12 +155,12 @@ class AppSettings {
       welcomeBonus: money('welcomeBonus', 'welcome_bonus_paisa', 50),
       referralBonus: money('referralBonus', 'referral_bonus_paisa', 20),
       minReferralsForWithdraw:
-          (j['minReferralsForWithdraw'] as num?)?.toInt() ??
-              (j['min_referrals_for_withdraw'] as num?)?.toInt() ??
+          toIntOrNull(j['minReferralsForWithdraw']) ??
+              toIntOrNull(j['min_referrals_for_withdraw']) ??
               3,
-      dailyBonus: (j['dailyBonus'] as num?)?.toDouble() ??
-          ((j['daily_bonus_paisa'] as num?)?.toDouble() != null
-              ? (j['daily_bonus_paisa'] as num).toDouble() / 100
+      dailyBonus: toDoubleOrNull(j['dailyBonus']) ??
+          (toDoubleOrNull(j['daily_bonus_paisa']) != null
+              ? (toDoubleOrNull(j['daily_bonus_paisa']) ?? 0) / 100
               : 0),
       homeBannerText: text('homeBannerText', 'home_banner_text', ''),
       appNoticeText: text('appNoticeText', 'app_notice_text', ''),
@@ -169,8 +170,8 @@ class AppSettings {
           text('comingSoonText', 'coming_soon_text', 'শীঘ্রই আসছে'),
       activeTaskCategory:
           text('activeTaskCategory', 'active_task_category', 'data_entry'),
-      latestVersionCode: (j['latestVersionCode'] as num?)?.toInt() ??
-          (j['latest_version_code'] as num?)?.toInt() ??
+      latestVersionCode: toIntOrNull(j['latestVersionCode']) ??
+          toIntOrNull(j['latest_version_code']) ??
           0,
       latestVersionName:
           text('latestVersionName', 'latest_version_name', ''),

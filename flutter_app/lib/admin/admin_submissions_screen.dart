@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../models/json_num.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -72,8 +73,8 @@ class _AdminSubmissionsScreenState extends State<AdminSubmissionsScreen> {
 
   Future<void> _approve(Map<String, dynamic> s) async {
     final name = _str(s, ['userName', 'user_name']);
-    final rewardPaisa = (s['taskRewardPaisa'] as num?)?.toInt() ??
-        (s['task_reward_paisa'] as num?)?.toInt();
+    final rewardPaisa = toIntOrNull(s['taskRewardPaisa']) ??
+        toIntOrNull(s['task_reward_paisa']);
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(

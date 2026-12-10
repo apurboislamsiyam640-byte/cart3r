@@ -1,3 +1,5 @@
+import 'json_num.dart';
+
 enum TaskCategory {
   dataEntry,
   survey,
@@ -72,9 +74,9 @@ class AppTask {
             '',
         submissionInstructions:
             json['submissionInstructions']?.toString() ?? '',
-        reward: (json['reward'] as num?)?.toDouble() ?? 0,
-        estimatedMinutes: (json['estimatedMinutes'] as num?)?.toInt() ??
-            (json['estimatedTimeMinutes'] as num?)?.toInt() ??
+        reward: toDoubleOrNull(json['reward']) ?? 0,
+        estimatedMinutes: toIntOrNull(json['estimatedMinutes']) ??
+            toIntOrNull(json['estimatedTimeMinutes']) ??
             0,
         deadline: json['deadline'] != null
             ? DateTime.tryParse(json['deadline'].toString())
