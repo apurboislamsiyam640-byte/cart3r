@@ -26,6 +26,8 @@ app.use('/api/notifications', require('./routes/notifications'));
 app.use('/api/support', require('./routes/support'));
 app.use('/api/telegram', require('./routes/telegram'));
 app.use('/api/banners', require('./routes/banners'));
+app.use('/api/feed', require('./routes/feed'));
+app.use('/api/link-cards', require('./routes/link-cards'));
 // Admin support inbox — mounted before /api/admin so its specific prefix
 // wins; the router applies requireAdmin itself.
 app.use('/api/admin/support', require('./routes/support').adminRouter);
@@ -33,6 +35,9 @@ app.use('/api/admin/support', require('./routes/support').adminRouter);
 app.use('/api/admin/banners', require('./routes/banners').adminRouter);
 // Telegram gate admin (webhook setup) — same pattern as admin support.
 app.use('/api/admin/telegram', require('./routes/telegram').adminRouter);
+// Admin feed moderation + link cards — same pattern as admin support.
+app.use('/api/admin/feed', require('./routes/feed').adminRouter);
+app.use('/api/admin/link-cards', require('./routes/link-cards').adminRouter);
 app.use('/api/admin', require('./routes/admin'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));

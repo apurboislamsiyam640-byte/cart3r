@@ -198,6 +198,9 @@ CREATE TABLE IF NOT EXISTS support_messages (
   created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_support_messages_user_created ON support_messages(user_id, created_at);
+-- Support chat photos/screenshots (base64 JPEG, validated in routes/support.js).
+-- message stays NOT NULL; an image-only message stores '' as its text.
+ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS image_data TEXT;
 
 -- ------------------------------------------------------------------ admin
 CREATE TABLE IF NOT EXISTS admin_users (
@@ -254,7 +257,7 @@ INSERT INTO app_settings (key, value) VALUES
   ('task_limit_count', '30'::jsonb),              -- max tasks a user may submit per rolling window (0 = limit off)
   ('task_limit_window_hours', '2'::jsonb),        -- rolling window length (hours) for the task limit
   ('force_update', 'false'::jsonb),               -- true = update popup cannot be dismissed
-  ('home_layout', '[{"id":"header","visible":true},{"id":"notice","visible":true},{"id":"banner","visible":true},{"id":"balance","visible":true},{"id":"welcome_bonus","visible":true},{"id":"quick_actions","visible":true},{"id":"more_tasks","visible":true},{"id":"progress","visible":true},{"id":"invite","visible":true}]'::jsonb), -- Home section order + visibility, admin-editable (see src/home-layout.js)
+  ('home_layout', '[{"id":"header","visible":true},{"id":"notice","visible":true},{"id":"banner","visible":true},{"id":"balance","visible":true},{"id":"welcome_bonus","visible":true},{"id":"quick_actions","visible":true},{"id":"link_cards","visible":true},{"id":"more_tasks","visible":true},{"id":"progress","visible":true},{"id":"invite","visible":true}]'::jsonb), -- Home section order + visibility, admin-editable (see src/home-layout.js)
   ('ads_enabled', 'false'::jsonb),                 -- Adsterra ads master switch (Admin Panel); off until the owner pastes his codes
   ('ad_banner_home_code', '""'::jsonb),            -- pasted banner/native code shown at the bottom of Home ("" = no ad)
   ('ad_banner_tasks_code', '""'::jsonb),           -- pasted banner code shown on the Tasks screen
@@ -270,7 +273,10 @@ INSERT INTO app_settings (key, value) VALUES
   ('ad_break_url', '""'::jsonb),                   -- sponsored break page URL (usually a Direct Link)
   ('ad_break_max_per_day', '1'::jsonb),            -- max sponsored breaks per user per day (0-10)
   ('app_theme', '"midnight_neon"'::jsonb),        -- active app design; one of the 7 built-in themes, admin-editable (see routes/admin.js)
-  ('app_icon', '"default"'::jsonb)                  -- active launcher icon; one of the 22 built-in icons, admin-editable (see routes/admin.js)
+  ('app_icon', '"default"'::jsonb),                 -- active launcher icon; one of the 22 built-in icons, admin-editable (see routes/admin.js)
+  ('feed_enabled', 'true'::jsonb),                  -- community Feed tab on/off (Admin Panel); off hides the tab and blocks feed APIs
+  ('feed_max_posts_per_day', '5'::jsonb),           -- max feed posts per user per Asia/Dhaka day (0 = unlimited)
+  ('app_language', '"en"'::jsonb)                   -- default app language 'en'|'bn' (Admin Panel); a user's own Settings choice always wins
 ON CONFLICT (key) DO NOTHING;
 
 -- ------------------------------------------- user_no + profile photo
@@ -349,3 +355,67 @@ ALTER TABLE tasks DROP CONSTRAINT IF EXISTS tasks_category_check;
 ALTER TABLE tasks ADD CONSTRAINT tasks_category_check CHECK (category IN (
   'data_entry','survey','video','app_install','image_tagging','other',
   'facebook','youtube','instagram','whatsapp','gmail'));
+
+-- ------------------------------------------------- Community feed + link cards (v1.1.9)
+-- Feed: users post work opinions/experiences (text and/or one base64 JPEG
+-- image, same DB-storage approach as banners). Soft deletes keep rows for
+-- moderation history; the APIs only ever serve is_deleted = false.
+-- users.can_post = false is the admin's posting ban (posts AND comments).
+ALTER TABLE users ADD COLUMN IF NOT EXISTS can_post BOOLEAN NOT NULL DEFAULT true;
+
+CREATE TABLE IF NOT EXISTS feed_posts (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text        TEXT NOT NULL DEFAULT '',
+  image_data  TEXT,
+  is_deleted  BOOLEAN NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_feed_posts_created ON feed_posts(created_at DESC) WHERE is_deleted = false;
+CREATE INDEX IF NOT EXISTS idx_feed_posts_user_created ON feed_posts(user_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS feed_likes (
+  post_id    UUID NOT NULL REFERENCES feed_posts(id) ON DELETE CASCADE,
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (post_id, user_id)
+);
+
+CREATE TABLE IF NOT EXISTS feed_comments (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  post_id     UUID NOT NULL REFERENCES feed_posts(id) ON DELETE CASCADE,
+  user_id     UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text        TEXT NOT NULL,
+  is_deleted  BOOLEAN NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_feed_comments_post ON feed_comments(post_id, created_at) WHERE is_deleted = false;
+
+-- Dashboard link cards: admin adds a title + optional image + link; the
+-- card shows on Home with a Start button that opens the link externally.
+-- is_active = the admin's on/off switch (no app update needed either way).
+CREATE TABLE IF NOT EXISTS link_cards (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  title       TEXT NOT NULL,
+  image_data  TEXT,
+  url         TEXT NOT NULL,
+  is_active   BOOLEAN NOT NULL DEFAULT true,
+  sort_order  INT NOT NULL DEFAULT 0,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_link_cards_active ON link_cards(is_active, sort_order, created_at);
+
+-- Feed stories: Facebook-style 24-hour photo/text stories at the top of
+-- the Feed. Expired rows simply stop being served (expires_at check).
+CREATE TABLE IF NOT EXISTS feed_stories (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  image_data TEXT,
+  text       TEXT NOT NULL DEFAULT '',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_feed_stories_active ON feed_stories(expires_at, created_at);
+
+-- Support message deletion (soft): thread shows a "deleted" placeholder.
+ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false;

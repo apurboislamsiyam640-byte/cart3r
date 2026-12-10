@@ -44,6 +44,7 @@ class HomeLayout {
     HomeSectionDef('balance', 'ব্যালেন্স কার্ড', 'Balance Card'),
     HomeSectionDef('welcome_bonus', 'ওয়েলকাম বোনাস কার্ড', 'Welcome Bonus Card'),
     HomeSectionDef('quick_actions', 'কুইক অ্যাকশন', 'Quick Actions'),
+    HomeSectionDef('link_cards', 'লিংক কার্ড', 'Link Cards'),
     HomeSectionDef('more_tasks', 'আরও টাস্ক (শীঘ্রই আসছে)', 'More Tasks (Coming Soon)'),
     HomeSectionDef('progress', 'আজকের অগ্রগতি', "Today's Progress"),
     HomeSectionDef('invite', 'ইনভাইট ব্যানার', 'Invite Banner'),
@@ -92,7 +93,18 @@ class HomeLayout {
       out.add(s);
     }
     for (final def in sections) {
-      if (seen.add(def.id)) out.add(HomeSectionSetting(id: def.id));
+      if (!seen.add(def.id)) continue;
+      // A section added by a later update (link_cards, v1.1.9) slots into
+      // its factory position — right after quick_actions — instead of
+      // landing at the very end of a layout saved before it existed.
+      if (def.id == 'link_cards') {
+        final at = out.indexWhere((s) => s.id == 'quick_actions');
+        if (at >= 0) {
+          out.insert(at + 1, HomeSectionSetting(id: def.id));
+          continue;
+        }
+      }
+      out.add(HomeSectionSetting(id: def.id));
     }
     return out;
   }

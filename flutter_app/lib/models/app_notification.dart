@@ -113,6 +113,18 @@ class AppSettings {
   /// whenever settings are fetched, so switching needs no app update.
   final String appIcon;
 
+  /// Community Feed master switch (Admin Panel), served by GET /settings.
+  /// When false the Feed tab is hidden and the server blocks feed APIs.
+  final bool feedEnabled;
+
+  /// Max feed posts per user per day (0 = unlimited), admin-editable.
+  final int feedMaxPostsPerDay;
+
+  /// Default app language ('en' or 'bn') chosen by the owner in the Admin
+  /// Panel, served by GET /settings. Applies only to users who never
+  /// picked a language in their own Settings (see LanguageController).
+  final String appLanguage;
+
   /// Adsterra ads config (master switch, per-slot banner codes, sponsored
   /// Direct Link cards, sponsored break), served by GET /settings under
   /// `ads` and edited in the Admin Panel. See models/ads_config.dart.
@@ -140,6 +152,9 @@ class AppSettings {
     this.telegramChannelUrl = 'https://t.me/dataentrywork640',
     this.appTheme = 'midnight_neon',
     this.appIcon = 'default',
+    this.feedEnabled = true,
+    this.feedMaxPostsPerDay = 5,
+    this.appLanguage = 'en',
     this.ads = const AdsConfig(),
   });
 
@@ -198,6 +213,17 @@ class AppSettings {
           'https://t.me/dataentrywork640'),
       appTheme: text('appTheme', 'app_theme', 'midnight_neon'),
       appIcon: text('appIcon', 'app_icon', 'default'),
+      // Absent key (older server) = feed on, matching the server default.
+      feedEnabled: j['feedEnabled'] != false &&
+          j['feed_enabled'] != false &&
+          j['feedEnabled']?.toString() != 'false' &&
+          j['feed_enabled']?.toString() != 'false',
+      feedMaxPostsPerDay: toIntOrNull(j['feedMaxPostsPerDay']) ??
+          toIntOrNull(j['feed_max_posts_per_day']) ??
+          5,
+      appLanguage: text('appLanguage', 'app_language', 'en') == 'bn'
+          ? 'bn'
+          : 'en',
       ads: AdsConfig.fromJson(j['ads']),
     );
   }

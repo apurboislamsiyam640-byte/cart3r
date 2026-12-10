@@ -5,8 +5,12 @@ import 'package:cronet_http/cronet_http.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
+import '../l10n/app_strings.dart';
 import '../models/app_notification.dart';
 import '../models/banner_item.dart';
+import '../models/feed_post.dart';
+import '../models/json_num.dart';
+import '../models/link_card.dart';
 import '../models/support_message.dart';
 import '../models/telegram_status.dart';
 import '../models/task_model.dart';
@@ -55,6 +59,13 @@ class ApiException implements Exception {
 ///   GET    /banners                  (active, unexpired carousel banners)
 ///   GET|POST /admin/banners          DELETE /admin/banners/:id
 ///   PUT    /admin/banners/:id/active (show/hide without deleting)
+///   GET|POST /feed                   POST /feed/:id/like (toggle)
+///   GET|POST /feed/:id/comments      DELETE /feed/:id, /feed/comments/:id
+///   GET    /admin/feed               DELETE /admin/feed/:id (+comments)
+///   PUT    /admin/users/:id/posting  (feed posting ban/unban)
+///   GET    /admin/support/users      (support messenger: ALL users)
+///   GET    /link-cards               (active dashboard link cards)
+///   GET|POST /admin/link-cards       PUT|DELETE /admin/link-cards/:id
 class ApiService {
   ApiService({http.Client? client}) : _client = client ?? _defaultClient();
 
@@ -310,6 +321,15 @@ class ApiService {
         rawSettings.containsKey('app_icon')) {
       await AppIconController.instance.applyFromServer(settings.appIcon);
     }
+    // Default app language from the Admin Panel: applies to everyone who
+    // never picked a language in their own Settings (their explicit
+    // choice always wins). Only when the server sent the key, so an
+    // older server can never flip anyone's language.
+    if (rawSettings.containsKey('appLanguage') ||
+        rawSettings.containsKey('app_language')) {
+      await LanguageController.instance
+          ?.applyFromServer(settings.appLanguage);
+    }
     return settings;
   }
 
@@ -377,21 +397,39 @@ class ApiService {
               SupportMessage.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
 
-  /// Sends one support message; returns the stored message (or null when
-  /// the server did not echo it back).
-  Future<SupportMessage?> sendSupportMessage(String message) async {
-    final data = await _postMap('/support/my', {'message': message});
+  /// Sends one support message — text, a photo ([imageData] base64 JPEG),
+  /// or both; returns the stored message (or null when the server did
+  /// not echo it back).
+  Future<SupportMessage?> sendSupportMessage(String message,
+      {String? imageData}) async {
+    final data = await _postMap('/support/my', {
+      'message': message,
+      if (imageData != null) 'imageData': imageData,
+    });
     final inner = data['message'];
     return inner is Map
         ? SupportMessage.fromJson(inner.cast<String, dynamic>())
         : null;
   }
 
+  /// Deletes my own support message (soft delete; placeholder remains).
+  Future<void> deleteSupportMessage(String messageId) =>
+      _request('DELETE', '/support/my/$messageId');
+
   /// Admin inbox: one conversation per user who has contacted support.
   Future<List<SupportConversation>> adminSupportConversations() async =>
       (await _getList('/admin/support'))
           .map((e) =>
               SupportConversation.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Admin support messenger: EVERY registered user (new registrations
+  /// appear automatically), newest activity first, with last-message
+  /// preview and unread count. Tapping a row opens the same thread as
+  /// [adminSupportThread].
+  Future<List<SupportUser>> adminSupportUsers() async =>
+      (await _getList('/admin/support/users'))
+          .map((e) => SupportUser.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
 
   /// Admin: full thread with one user (opening it marks their messages
@@ -402,10 +440,19 @@ class ApiService {
               SupportMessage.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
 
-  /// Admin: reply in a user's support thread. The server also creates an
+  /// Admin: reply in a user's support thread — text, a photo
+  /// ([imageData] base64 JPEG), or both. The server also creates an
   /// in-app notification for the user.
-  Future<void> adminSupportReply(String userId, String message) =>
-      _request('POST', '/admin/support/$userId', body: {'message': message});
+  Future<void> adminSupportReply(String userId, String message,
+          {String? imageData}) =>
+      _request('POST', '/admin/support/$userId', body: {
+        'message': message,
+        if (imageData != null) 'imageData': imageData,
+      });
+
+  /// Admin: delete any support message (either side), soft delete.
+  Future<void> adminDeleteSupportMessage(String messageId) =>
+      _request('DELETE', '/admin/support/messages/$messageId');
 
   // ----------------------------------------------------------- telegram
   /// Telegram join gate state for the logged-in user. Fetching this also
@@ -616,4 +663,159 @@ class ApiService {
   /// plain strings. Changes apply to the app without an app update.
   Future<void> adminUpdateSettings(Map<String, dynamic> values) =>
       _request('PUT', '/admin/settings', body: values);
+
+  // ---------------------------------------------------------------- feed
+  /// Community Feed page, newest first. [before] is the createdAt of the
+  /// oldest post already shown (cursor pagination).
+  Future<List<FeedPost>> feed({DateTime? before, int limit = 20}) async {
+    final query = StringBuffer('/feed?limit=$limit');
+    if (before != null) {
+      query.write('&before=${Uri.encodeQueryComponent(before.toUtc().toIso8601String())}');
+    }
+    return (await _getList(query.toString()))
+        .map((e) => FeedPost.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+  }
+
+  /// Creates a feed post (text and/or base64 JPEG image). The server
+  /// enforces the posting ban and the daily limit with friendly errors.
+  Future<FeedPost> createFeedPost({String text = '', String? imageData}) async {
+    final data = await _postMap('/feed', {
+      'text': text,
+      if (imageData != null && imageData.isNotEmpty) 'imageData': imageData,
+    });
+    final inner = data['post'];
+    return FeedPost.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
+  }
+
+  /// Live (unexpired) stories grouped by author, own group first.
+  Future<List<StoryGroup>> feedStories() async =>
+      (await _getList('/feed/stories'))
+          .map((e) => StoryGroup.fromJson((e as Map).cast<String, dynamic>()))
+          .where((g) => g.stories.isNotEmpty)
+          .toList();
+
+  /// Adds a 24-hour story (photo and/or text ≤500 chars). Same posting
+  /// ban + daily limit as feed posts, enforced server-side.
+  Future<FeedStory> createFeedStory(
+      {String text = '', String? imageData}) async {
+    final data = await _postMap('/feed/stories', {
+      'text': text,
+      if (imageData != null && imageData.isNotEmpty) 'imageData': imageData,
+    });
+    final inner = data['story'];
+    return FeedStory.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
+  }
+
+  /// Deletes my own story.
+  Future<void> deleteFeedStory(String storyId) =>
+      _request('DELETE', '/feed/stories/$storyId');
+
+  /// Like toggle; returns the new liked state and total like count.
+  Future<({bool liked, int likeCount})> toggleFeedLike(String postId) async {
+    final data = await _postMap('/feed/$postId/like');
+    return (
+      liked: data['liked'] == true,
+      likeCount: toIntOrNull(data['likeCount']) ?? 0,
+    );
+  }
+
+  Future<List<FeedComment>> feedComments(String postId) async =>
+      (await _getList('/feed/$postId/comments'))
+          .map((e) => FeedComment.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  Future<FeedComment> addFeedComment(String postId, String text) async {
+    final data = await _postMap('/feed/$postId/comments', {'text': text});
+    final inner = data['comment'];
+    return FeedComment.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
+  }
+
+  /// Deletes my own feed post (server soft-deletes; others' posts 404).
+  Future<void> deleteFeedPost(String postId) =>
+      _request('DELETE', '/feed/$postId');
+
+  /// Deletes my own feed comment.
+  Future<void> deleteFeedComment(String commentId) =>
+      _request('DELETE', '/feed/comments/$commentId');
+
+  /// Admin: feed moderation list (all live posts, author posting state
+  /// included for ban/unban).
+  Future<List<FeedPost>> adminFeed() async =>
+      (await _getList('/admin/feed'))
+          .map((e) => FeedPost.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  Future<void> adminDeleteFeedPost(String postId) =>
+      _request('DELETE', '/admin/feed/$postId');
+
+  Future<void> adminDeleteFeedComment(String commentId) =>
+      _request('DELETE', '/admin/feed/comments/$commentId');
+
+  /// Admin: feed posting ban/unban for one user (posts + comments).
+  Future<void> adminSetUserPosting(String userId, {required bool canPost}) =>
+      _request('PUT', '/admin/users/$userId/posting',
+          body: {'canPost': canPost});
+
+  // ---------------------------------------------------------- link cards
+  /// Active dashboard link cards in the owner's chosen order.
+  Future<List<LinkCard>> linkCards() async =>
+      (await _getList('/link-cards'))
+          .map((e) => LinkCard.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  /// Admin: every link card, including switched-off ones.
+  Future<List<LinkCard>> adminLinkCards() async =>
+      (await _getList('/admin/link-cards'))
+          .map((e) => LinkCard.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  Future<LinkCard> adminCreateLinkCard({
+    required String title,
+    required String url,
+    String? imageData,
+    bool isActive = true,
+    int sortOrder = 0,
+  }) async {
+    final data = await _postMap('/admin/link-cards', {
+      'title': title,
+      'url': url,
+      if (imageData != null && imageData.isNotEmpty) 'imageData': imageData,
+      'isActive': isActive,
+      'sortOrder': sortOrder,
+    });
+    final inner = data['card'];
+    return LinkCard.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
+  }
+
+  /// Admin: partial link-card update. [imageData] semantics follow the
+  /// server: omit [touchImage] to keep the image, pass imageData null
+  /// with touchImage to clear it, or a base64 JPEG to replace it.
+  Future<LinkCard> adminUpdateLinkCard(
+    String id, {
+    String? title,
+    String? url,
+    bool touchImage = false,
+    String? imageData,
+    bool? isActive,
+    int? sortOrder,
+  }) async {
+    final data = await _request('PUT', '/admin/link-cards/$id', body: {
+      if (title != null) 'title': title,
+      if (url != null) 'url': url,
+      if (touchImage) 'imageData': imageData,
+      if (isActive != null) 'isActive': isActive,
+      if (sortOrder != null) 'sortOrder': sortOrder,
+    }) as Map<String, dynamic>;
+    final inner = data['card'];
+    return LinkCard.fromJson(
+        inner is Map ? inner.cast<String, dynamic>() : data);
+  }
+
+  Future<void> adminDeleteLinkCard(String id) =>
+      _request('DELETE', '/admin/link-cards/$id');
 }

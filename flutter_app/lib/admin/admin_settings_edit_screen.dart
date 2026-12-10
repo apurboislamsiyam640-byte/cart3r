@@ -54,6 +54,9 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
   final _updateUrl = TextEditingController();
   final _updateMessage = TextEditingController();
   bool _forceUpdate = false;
+  bool _feedEnabled = true;
+  final _feedMaxPostsPerDay = TextEditingController();
+  String _appLanguage = 'en';
 
   bool _loading = true;
   bool _saving = false;
@@ -84,6 +87,7 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
       _latestVersionName,
       _updateUrl,
       _updateMessage,
+      _feedMaxPostsPerDay,
     ]) {
       c.dispose();
     }
@@ -128,6 +132,11 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
           'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।';
       _forceUpdate =
           s['force_update'] == true || s['force_update']?.toString() == 'true';
+      _feedEnabled =
+          !(s['feed_enabled'] == false || s['feed_enabled']?.toString() == 'false');
+      _feedMaxPostsPerDay.text =
+          (toIntOrNull(s['feed_max_posts_per_day']) ?? 5).toString();
+      _appLanguage = s['app_language']?.toString() == 'bn' ? 'bn' : 'en';
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
     } finally {
@@ -179,6 +188,9 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
         'update_url': _updateUrl.text.trim(),
         'update_message': _updateMessage.text.trim(),
         'force_update': _forceUpdate,
+        'feed_enabled': _feedEnabled,
+        'feed_max_posts_per_day': int.parse(_feedMaxPostsPerDay.text.trim()),
+        'app_language': _appLanguage,
       });
       if (mounted) {
         final lang = context.read<LanguageController>();
@@ -345,6 +357,63 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
                             suffixText: lang.t('ঘণ্টা', 'hours'),
                           ),
                           validator: _countValidator,
+                        ),
+                      ),
+                      _sectionTitle(
+                          lang.t('কমিউনিটি ফিড ও ভাষা', 'Community Feed & Language')),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(lang.t('কমিউনিটি ফিড চালু', 'Community Feed on')),
+                        subtitle: Text(
+                            lang.t(
+                                'বন্ধ করলে সবার অ্যাপ থেকে ফিড ট্যাব লুকিয়ে যাবে',
+                                'Turning it off hides the Feed tab in every app'),
+                            style: const TextStyle(
+                                color: AppColors.textMuted, fontSize: 12.5)),
+                        value: _feedEnabled,
+                        onChanged: (v) => setState(() => _feedEnabled = v),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: TextFormField(
+                          controller: _feedMaxPostsPerDay,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: lang.t(
+                                'প্রতিদিন সর্বোচ্চ ফিড পোস্ট (০ = সীমাহীন)',
+                                'Max feed posts per day (0 = unlimited)'),
+                            prefixIcon: const Icon(Icons.dynamic_feed_outlined),
+                          ),
+                          validator: _countValidator,
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: DropdownButtonFormField<String>(
+                          value: _appLanguage,
+                          decoration: InputDecoration(
+                            labelText: lang.t('অ্যাপের ডিফল্ট ভাষা',
+                                'Default app language'),
+                            prefixIcon: const Icon(Icons.language),
+                          ),
+                          items: const [
+                            DropdownMenuItem(
+                                value: 'en', child: Text('English')),
+                            DropdownMenuItem(
+                                value: 'bn', child: Text('বাংলা')),
+                          ],
+                          onChanged: (v) =>
+                              setState(() => _appLanguage = v ?? 'en'),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 14),
+                        child: Text(
+                          lang.t(
+                              'এই ভাষা সব ইউজারের অ্যাপে কার্যকর হবে — তবে যারা নিজে Settings থেকে ভাষা বেছে নিয়েছে, তাদের নিজের পছন্দই থাকবে।',
+                              'This language applies to every user — except those who already chose their own language in Settings; their choice stays.'),
+                          style: const TextStyle(
+                              color: AppColors.textMuted, fontSize: 12.5),
                         ),
                       ),
                       _sectionTitle(lang.t('লেখা ও সাপোর্ট', 'Texts & Support')),

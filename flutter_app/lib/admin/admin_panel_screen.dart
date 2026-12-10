@@ -7,6 +7,7 @@ import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'admin_ads_screen.dart';
 import 'admin_banners_screen.dart';
+import 'admin_feed_screen.dart';
 import 'admin_home_layout_screen.dart';
 import 'admin_referrals_screen.dart';
 import 'admin_settings_edit_screen.dart';
@@ -15,6 +16,7 @@ import 'admin_support_screen.dart';
 import 'admin_task_create_screen.dart';
 import 'admin_telegram_settings_screen.dart';
 import 'admin_icon_screen.dart';
+import 'admin_link_cards_screen.dart';
 import 'admin_theme_screen.dart';
 import 'admin_users_screen.dart';
 import 'admin_withdrawals_screen.dart';
@@ -55,13 +57,21 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     }
     // Unread support messages get a badge on the support tile, so the
     // owner can see new user messages the moment he opens the panel.
+    // Source: the support-messenger all-users list (v1.1.9+); falls back
+    // to the older conversations endpoint if that ever fails.
     try {
-      final conversations = await api.adminSupportConversations();
-      final unread =
-          conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
+      final users = await api.adminSupportUsers();
+      final unread = users.fold<int>(0, (sum, u) => sum + u.unreadCount);
       if (mounted) setState(() => _supportUnread = unread);
     } catch (_) {
-      // Badge is best-effort; the panel itself must never fail over it.
+      try {
+        final conversations = await api.adminSupportConversations();
+        final unread =
+            conversations.fold<int>(0, (sum, c) => sum + c.unreadCount);
+        if (mounted) setState(() => _supportUnread = unread);
+      } catch (_) {
+        // Badge is best-effort; the panel itself must never fail over it.
+      }
     }
   }
 
@@ -162,13 +172,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               ),
               _AdminTile(
                 icon: Icons.support_agent_outlined,
-                title: 'সাপোর্ট মেসেজ',
+                title: 'সাপোর্ট মেসেঞ্জার',
                 badgeCount: _supportUnread,
                 subtitle: _supportUnread > 0
                     ? '$_supportUnreadটি নতুন মেসেজ এসেছে — পড়ুন ও উত্তর দিন'
-                    : 'ইউজারদের মেসেজ পড়ুন ও উত্তর দিন',
+                    : 'সব ইউজারের লিস্ট — নতুন রেজিস্ট্রেশন নিজে থেকেই আসবে',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminSupportScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.dynamic_feed_outlined,
+                title: 'ফিড মডারেশন',
+                subtitle: 'ইউজারদের পোস্ট দেখুন, মুছুন, পোস্ট বন্ধ/চালু করুন',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminFeedScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.link_outlined,
+                title: 'লিংক কার্ড',
+                subtitle:
+                    'ছবি + শিরোনাম + লিংক — সবার ড্যাশবোর্ডে Start বাটনসহ, অন/অফ করা যাবে',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminLinkCardsScreen())),
               ),
               _AdminTile(
                 icon: Icons.tune_outlined,

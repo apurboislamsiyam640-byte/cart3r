@@ -2,19 +2,24 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
+import '../services/api_service.dart';
 import '../services/referral_promo.dart';
 import '../services/sponsored_break.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import 'feed_screen.dart';
 import 'home_screen.dart';
 import 'profile_screen.dart';
 import 'tasks_screen.dart';
 import 'wallet_screen.dart';
 
 /// App shell with the premium bottom navigation from the design samples:
-/// Home | Tasks | Wallet | Profile, the selected item sitting inside a
-/// rounded blue→purple gradient pill.
+/// Home | Tasks | Feed | Wallet | Profile, the selected item sitting
+/// inside a rounded blue→purple gradient pill. The Feed tab exists only
+/// while the owner keeps the community Feed switched on in the Admin
+/// Panel (GET /settings feedEnabled); tabs are tracked by key so hiding
+/// the Feed can never land the user on the wrong page.
 class MainShell extends StatefulWidget {
   const MainShell({super.key});
 
@@ -23,11 +28,16 @@ class MainShell extends StatefulWidget {
 }
 
 class _MainShellState extends State<MainShell> {
-  int _index = 0;
+  String _selected = 'home';
+
+  /// Community Feed on/off from the server settings. Defaults to on
+  /// (the server default) until the settings fetch answers.
+  bool _feedEnabled = true;
 
   @override
   void initState() {
     super.initState();
+    _loadFeedEnabled();
     // Launch popups, once per app launch, after the session is restored
     // and the shell is on screen. Priority: the in-app UPDATE popup wins —
     // the referral promo is shown only when no update popup appeared.
@@ -60,26 +70,43 @@ class _MainShellState extends State<MainShell> {
     });
   }
 
-  static const _pages = [
-    HomeScreen(),
-    TasksScreen(),
-    WalletScreen(),
-    ProfileScreen(),
-  ];
+  Future<void> _loadFeedEnabled() async {
+    try {
+      final settings = await context.read<ApiService>().settings();
+      if (mounted && settings.feedEnabled != _feedEnabled) {
+        setState(() {
+          _feedEnabled = settings.feedEnabled;
+          if (!_feedEnabled && _selected == 'feed') _selected = 'home';
+        });
+      }
+    } catch (_) {
+      // Settings unreachable: keep the Feed tab (server default is on);
+      // the feed screen itself surfaces any real error.
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageController>();
-    final items = <(IconData, IconData, String)>[
-      (Icons.home_outlined, Icons.home, lang.home),
-      (Icons.assignment_outlined, Icons.assignment, lang.tasks),
-      (Icons.account_balance_wallet_outlined, Icons.account_balance_wallet,
-          lang.wallet),
-      (Icons.person_outline, Icons.person, lang.profile),
+    final tabs = <(String, IconData, IconData, String, Widget)>[
+      ('home', Icons.home_outlined, Icons.home, lang.home,
+          const HomeScreen()),
+      ('tasks', Icons.assignment_outlined, Icons.assignment, lang.tasks,
+          const TasksScreen()),
+      if (_feedEnabled)
+        ('feed', Icons.dynamic_feed_outlined, Icons.dynamic_feed, lang.feed,
+            const FeedScreen()),
+      ('wallet', Icons.account_balance_wallet_outlined,
+          Icons.account_balance_wallet, lang.wallet, const WalletScreen()),
+      ('profile', Icons.person_outline, Icons.person, lang.profile,
+          const ProfileScreen()),
     ];
+    final selectedIndex = tabs.indexWhere((t) => t.$1 == _selected);
+    final index = selectedIndex < 0 ? 0 : selectedIndex;
 
     return GradientScaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: IndexedStack(
+          index: index, children: [for (final t in tabs) t.$5]),
       bottomNavigationBar: Container(
         decoration: BoxDecoration(
           color: AppColors.navBackground.withOpacity(0.96),
@@ -99,14 +126,14 @@ class _MainShellState extends State<MainShell> {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             child: Row(
               children: [
-                for (var i = 0; i < items.length; i++)
+                for (final tab in tabs)
                   Expanded(
                     child: _NavItem(
-                      icon: items[i].$1,
-                      activeIcon: items[i].$2,
-                      label: items[i].$3,
-                      selected: _index == i,
-                      onTap: () => setState(() => _index = i),
+                      icon: tab.$2,
+                      activeIcon: tab.$3,
+                      label: tab.$4,
+                      selected: _selected == tab.$1,
+                      onTap: () => setState(() => _selected = tab.$1),
                     ),
                   ),
               ],

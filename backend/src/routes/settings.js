@@ -37,7 +37,8 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     adsEnabled, adBannerHome, adBannerTasks, adBannerWallet, adBannerProfile,
     adDirect1Title, adDirect1Url, adDirect2Title, adDirect2Url,
     adDirect3Title, adDirect3Url,
-    adBreakEnabled, adBreakUrl, adBreakMaxPerDay] = await Promise.all([
+    adBreakEnabled, adBreakUrl, adBreakMaxPerDay,
+    feedEnabled, feedMaxPostsPerDay, appLanguageRaw] = await Promise.all([
     getSetting(null, 'min_withdraw_paisa', 20000),
     getSetting(null, 'welcome_bonus_paisa', 5000),
     getSetting(null, 'referral_bonus_paisa', 2000),
@@ -89,6 +90,13 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     getSetting(null, 'ad_break_enabled', false),
     getSetting(null, 'ad_break_url', ''),
     getSetting(null, 'ad_break_max_per_day', 1),
+    // Community Feed master switch + daily post limit (Admin Panel).
+    // feedEnabled=false hides the Feed tab in the app and blocks the
+    // feed APIs server-side; 0 max posts = unlimited.
+    getSetting(null, 'feed_enabled', true),
+    getSetting(null, 'feed_max_posts_per_day', 5),
+    // Default app language for users who never picked one in Settings.
+    getSetting(null, 'app_language', 'en'),
   ]);
   // Direct Links become sponsored cards on Home; only entries with a real
   // URL are sent (an empty title falls back to a generic label in the app).
@@ -120,6 +128,10 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     telegramChannelUrl: String(telegramChannelUrl || 'https://t.me/dataentrywork640'),
     appTheme: APP_THEME_IDS.includes(appThemeRaw) ? appThemeRaw : DEFAULT_APP_THEME,
     appIcon: APP_ICON_IDS.includes(appIconRaw) ? appIconRaw : DEFAULT_APP_ICON,
+    feedEnabled: feedEnabled === true || feedEnabled === 'true',
+    feedMaxPostsPerDay: Number.isFinite(Number(feedMaxPostsPerDay))
+      ? Math.max(0, Math.trunc(Number(feedMaxPostsPerDay))) : 5,
+    appLanguage: appLanguageRaw === 'bn' ? 'bn' : 'en',
     // Ads config exactly as stored; the app applies the master switch and
     // per-slot emptiness rules. See models/ads_config.dart in the app.
     ads: {

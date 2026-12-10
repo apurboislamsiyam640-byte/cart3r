@@ -1,5 +1,9 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 
+import '../l10n/app_strings.dart';
 import '../models/support_message.dart';
 import '../theme/app_theme.dart';
 
@@ -21,60 +25,170 @@ class SupportMessageBubble extends StatelessWidget {
   final SupportMessage message;
   final bool own;
 
+  /// Long-press delete (own messages on the user screen; any message on
+  /// the admin screen). Null = no delete affordance. The callback does
+  /// the API call; this widget shows the confirm dialog first.
+  final Future<void> Function()? onDelete;
+
   const SupportMessageBubble(
-      {super.key, required this.message, required this.own});
+      {super.key, required this.message, required this.own, this.onDelete});
+
+  Future<void> _confirmDelete(
+      BuildContext context, LanguageController? lang) async {
+    String t(String bn, String en) => lang?.t(bn, en) ?? bn;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        title: Text(t('মেসেজ ডিলিট করবেন?', 'Delete this message?')),
+        content: Text(t(
+            'মেসেজটি দুই পক্ষের কাছেই "ডিলিট করা হয়েছে" হিসেবে দেখাবে।',
+            'Both sides will see "This message was deleted" in its place.')),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(t('না', 'No'))),
+          ElevatedButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(t('ডিলিট করুন', 'Delete'))),
+        ],
+      ),
+    );
+    if (confirmed == true) await onDelete?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
+    // Parent screens rebuild on language change, so reading the live
+    // controller here keeps the placeholder/dialog language correct.
+    final lang = LanguageController.instance;
+    final deletedLabel =
+        lang?.t('মেসেজটি ডিলিট করা হয়েছে', 'This message was deleted') ??
+            'মেসেজটি ডিলিট করা হয়েছে';
     return Align(
       alignment: own ? Alignment.centerRight : Alignment.centerLeft,
-      child: Container(
-        constraints:
-            BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.78),
-        margin: const EdgeInsets.only(bottom: 10),
-        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
-        decoration: BoxDecoration(
-          gradient: own ? AppColors.primaryGradient : null,
-          color: own ? null : Colors.white.withOpacity(0.07),
-          borderRadius: BorderRadius.only(
-            topLeft: const Radius.circular(16),
-            topRight: const Radius.circular(16),
-            bottomLeft: Radius.circular(own ? 16 : 4),
-            bottomRight: Radius.circular(own ? 4 : 16),
-          ),
-          border: own
-              ? null
-              : Border.all(color: Colors.white.withOpacity(0.12)),
-        ),
-        child: Column(
-          crossAxisAlignment:
-              own ? CrossAxisAlignment.end : CrossAxisAlignment.start,
-          children: [
-            Text(message.message,
-                style: const TextStyle(fontSize: 14.5, height: 1.35)),
-            const SizedBox(height: 4),
-            Text(
-              supportTimeLabel(message.createdAt),
-              style: TextStyle(
-                fontSize: 10.5,
-                color: own
-                    ? Colors.white.withOpacity(0.75)
-                    : AppColors.textMuted,
-              ),
+      child: GestureDetector(
+        onLongPress: (onDelete == null || message.isDeleted)
+            ? null
+            : () => _confirmDelete(context, lang),
+        child: Container(
+          constraints: BoxConstraints(
+              maxWidth: MediaQuery.of(context).size.width * 0.78),
+          margin: const EdgeInsets.only(bottom: 10),
+          padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+          decoration: BoxDecoration(
+            gradient:
+                (own && !message.isDeleted) ? AppColors.primaryGradient : null,
+            color: (own && !message.isDeleted)
+                ? null
+                : Colors.white.withOpacity(0.07),
+            borderRadius: BorderRadius.only(
+              topLeft: const Radius.circular(16),
+              topRight: const Radius.circular(16),
+              bottomLeft: Radius.circular(own ? 16 : 4),
+              bottomRight: Radius.circular(own ? 4 : 16),
             ),
-          ],
+            border: (own && !message.isDeleted)
+                ? null
+                : Border.all(color: Colors.white.withOpacity(0.12)),
+          ),
+          child: Column(
+            crossAxisAlignment:
+                own ? CrossAxisAlignment.end : CrossAxisAlignment.start,
+            children: [
+              if (message.isDeleted)
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.block_outlined,
+                        size: 15, color: AppColors.textMuted),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(deletedLabel,
+                          style: const TextStyle(
+                              fontSize: 13.5,
+                              fontStyle: FontStyle.italic,
+                              color: AppColors.textMuted)),
+                    ),
+                  ],
+                ),
+              if (!message.isDeleted && message.imageBytes != null) ...[
+                GestureDetector(
+                  onTap: () => _openImageViewer(context, message.imageBytes!),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.memory(
+                      message.imageBytes!,
+                      width: 220,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+              ],
+              if (!message.isDeleted && message.message.isNotEmpty)
+                Text(message.message,
+                    style: const TextStyle(fontSize: 14.5, height: 1.35)),
+              const SizedBox(height: 4),
+              Text(
+                supportTimeLabel(message.createdAt),
+                style: TextStyle(
+                  fontSize: 10.5,
+                  color: (own && !message.isDeleted)
+                      ? Colors.white.withOpacity(0.75)
+                      : AppColors.textMuted,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Bottom message input: text field + gradient send button.
+/// Full-screen photo viewer (tap a chat photo): pinch-zoom, tap ✕ or
+/// back to return to the thread.
+void _openImageViewer(BuildContext context, Uint8List bytes) {
+  Navigator.of(context).push(MaterialPageRoute(
+    builder: (ctx) => Scaffold(
+      backgroundColor: Colors.black,
+      appBar: AppBar(
+        backgroundColor: Colors.black,
+        elevation: 0,
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: Colors.white),
+          onPressed: () => Navigator.of(ctx).pop(),
+        ),
+      ),
+      body: Center(
+        child: InteractiveViewer(
+          minScale: 0.8,
+          maxScale: 4,
+          child: Image.memory(bytes, fit: BoxFit.contain),
+        ),
+      ),
+    ),
+  ));
+}
+
+/// Bottom message input: photo button + text field + gradient send
+/// button. When a photo is picked, [pendingImageData] (base64 JPEG)
+/// shows as a preview strip above the input with a remove button; the
+/// photo can be sent with or without caption text.
 class SupportComposer extends StatelessWidget {
   final TextEditingController controller;
   final VoidCallback onSend;
   final bool sending;
   final String hint;
+
+  /// Opens the gallery picker (null hides the photo button).
+  final VoidCallback? onPickImage;
+  final bool pickingImage;
+
+  /// Base64 JPEG waiting to be sent, shown as a preview strip.
+  final String? pendingImageData;
+  final VoidCallback? onRemoveImage;
 
   const SupportComposer({
     super.key,
@@ -82,6 +196,10 @@ class SupportComposer extends StatelessWidget {
     required this.onSend,
     required this.hint,
     this.sending = false,
+    this.onPickImage,
+    this.pickingImage = false,
+    this.pendingImageData,
+    this.onRemoveImage,
   });
 
   @override
@@ -92,57 +210,122 @@ class SupportComposer extends StatelessWidget {
         color: AppColors.navyCard.withOpacity(0.85),
         border: Border(top: BorderSide(color: Colors.white.withOpacity(0.08))),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.end,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: TextField(
-              controller: controller,
-              minLines: 1,
-              maxLines: 4,
-              maxLength: 2000,
-              textInputAction: TextInputAction.newline,
-              decoration: InputDecoration(
-                hintText: hint,
-                counterText: '',
-                filled: true,
-                fillColor: Colors.white.withOpacity(0.06),
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide(color: Colors.white.withOpacity(0.14)),
+          if (pendingImageData != null) ...[
+            Stack(
+              clipBehavior: Clip.none,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: Image.memory(
+                    base64Decode(pendingImageData!),
+                    width: 84,
+                    height: 84,
+                    fit: BoxFit.cover,
+                  ),
                 ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide(color: Colors.white.withOpacity(0.14)),
+                Positioned(
+                  top: -8,
+                  right: -8,
+                  child: GestureDetector(
+                    onTap: onRemoveImage,
+                    child: Container(
+                      width: 24,
+                      height: 24,
+                      decoration: const BoxDecoration(
+                        color: AppColors.danger,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(Icons.close,
+                          size: 15, color: Colors.white),
+                    ),
+                  ),
                 ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(22),
-                  borderSide: BorderSide(color: AppColors.electricBlue),
+              ],
+            ),
+            const SizedBox(height: 8),
+          ],
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (onPickImage != null) ...[
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.07),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withOpacity(0.14)),
+                  ),
+                  child: IconButton(
+                    onPressed: pickingImage ? null : onPickImage,
+                    icon: pickingImage
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(strokeWidth: 2.2),
+                          )
+                        : Icon(Icons.photo_outlined,
+                            color: AppColors.electricBlue, size: 21),
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
+              Expanded(
+                child: TextField(
+                  controller: controller,
+                  minLines: 1,
+                  maxLines: 4,
+                  maxLength: 2000,
+                  textInputAction: TextInputAction.newline,
+                  decoration: InputDecoration(
+                    hintText: hint,
+                    counterText: '',
+                    filled: true,
+                    fillColor: Colors.white.withOpacity(0.06),
+                    contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 11),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide:
+                          BorderSide(color: Colors.white.withOpacity(0.14)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide:
+                          BorderSide(color: Colors.white.withOpacity(0.14)),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(22),
+                      borderSide: BorderSide(color: AppColors.electricBlue),
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            width: 46,
-            height: 46,
-            decoration: BoxDecoration(
-              gradient: AppColors.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            child: IconButton(
-              onPressed: sending ? null : onSend,
-              icon: sending
-                  ? const SizedBox(
-                      width: 19,
-                      height: 19,
-                      child: CircularProgressIndicator(
-                          strokeWidth: 2.2, color: Colors.white),
-                    )
-                  : const Icon(Icons.send, color: Colors.white, size: 20),
-            ),
+              const SizedBox(width: 8),
+              Container(
+                width: 46,
+                height: 46,
+                decoration: BoxDecoration(
+                  gradient: AppColors.primaryGradient,
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  onPressed: sending ? null : onSend,
+                  icon: sending
+                      ? const SizedBox(
+                          width: 19,
+                          height: 19,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.2, color: Colors.white),
+                        )
+                      : const Icon(Icons.send, color: Colors.white, size: 20),
+                ),
+              ),
+            ],
           ),
         ],
       ),

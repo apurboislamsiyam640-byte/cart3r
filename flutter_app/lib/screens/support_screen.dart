@@ -9,6 +9,7 @@ import '../models/support_message.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/image_picker_helper.dart';
 import '../widgets/support_chat.dart';
 
 /// In-app support chat with the admin. The user writes here, the admin
@@ -31,6 +32,8 @@ class _SupportScreenState extends State<SupportScreen> {
   List<SupportMessage> _messages = const [];
   bool _loading = true;
   bool _sending = false;
+  bool _picking = false;
+  String? _pendingImage;
   String? _error;
   String _supportWhatsapp = _fallbackWhatsapp;
   Timer? _refreshTimer;
@@ -99,19 +102,66 @@ class _SupportScreenState extends State<SupportScreen> {
     });
   }
 
+  Future<void> _deleteMessage(SupportMessage m) async {
+    try {
+      await context.read<ApiService>().deleteSupportMessage(m.id);
+      if (mounted) {
+        setState(() {
+          _messages = [
+            for (final x in _messages)
+              if (x.id == m.id)
+                SupportMessage(
+                    id: x.id,
+                    sender: x.sender,
+                    message: '',
+                    isDeleted: true,
+                    createdAt: x.createdAt)
+              else
+                x,
+          ];
+        });
+      }
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
+    }
+  }
+
+  Future<void> _pickImage() async {
+    setState(() => _picking = true);
+    try {
+      final data = await ImagePickerHelper.pickJpegBase64();
+      if (data != null && mounted) setState(() => _pendingImage = data);
+    } on FormatException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
+    } catch (_) {
+      if (mounted) {
+        final lang = context.read<LanguageController>();
+        showMessage(
+            context,
+            lang.t('ছবি বেছে নেওয়া যায়নি। আবার চেষ্টা করুন।',
+                'Could not pick the photo. Please try again.'),
+            error: true);
+      }
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _sending) return;
+    if ((text.isEmpty && _pendingImage == null) || _sending) return;
     setState(() => _sending = true);
     try {
-      final saved =
-          await context.read<ApiService>().sendSupportMessage(text);
+      final saved = await context
+          .read<ApiService>()
+          .sendSupportMessage(text, imageData: _pendingImage);
       if (mounted) {
         setState(() {
           if (saved != null) {
             _messages = [..._messages, saved];
           }
           _input.clear();
+          _pendingImage = null;
           _sending = false;
         });
         if (saved == null) {
@@ -229,10 +279,16 @@ class _SupportScreenState extends State<SupportScreen> {
                                     const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.all(16),
                                 itemCount: _messages.length,
-                                itemBuilder: (context, i) => SupportMessageBubble(
-                                  message: _messages[i],
-                                  own: _messages[i].isFromUser,
-                                ),
+                                itemBuilder: (context, i) {
+                                  final m = _messages[i];
+                                  return SupportMessageBubble(
+                                    message: m,
+                                    own: m.isFromUser,
+                                    onDelete: m.isFromUser
+                                        ? () => _deleteMessage(m)
+                                        : null,
+                                  );
+                                },
                               ),
                             ),
             ),
@@ -241,6 +297,10 @@ class _SupportScreenState extends State<SupportScreen> {
               sending: _sending,
               onSend: _send,
               hint: lang.t('আপনার বার্তা লিখুন…', 'Type your message…'),
+              onPickImage: _pickImage,
+              pickingImage: _picking,
+              pendingImageData: _pendingImage,
+              onRemoveImage: () => setState(() => _pendingImage = null),
             ),
           ],
         ),

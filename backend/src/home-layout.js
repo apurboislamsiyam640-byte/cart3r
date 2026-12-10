@@ -19,6 +19,7 @@ const HOME_SECTIONS = [
   { id: 'balance', name_bn: 'ব্যালেন্স কার্ড', name_en: 'Balance Card' },
   { id: 'welcome_bonus', name_bn: 'ওয়েলকাম বোনাস কার্ড', name_en: 'Welcome Bonus Card' },
   { id: 'quick_actions', name_bn: 'কুইক অ্যাকশন', name_en: 'Quick Actions' },
+  { id: 'link_cards', name_bn: 'লিংক কার্ড', name_en: 'Link Cards' },
   { id: 'more_tasks', name_bn: 'আরও টাস্ক (শীঘ্রই আসছে)', name_en: 'More Tasks (Coming Soon)' },
   { id: 'progress', name_bn: 'আজকের অগ্রগতি', name_en: "Today's Progress" },
   { id: 'invite', name_bn: 'ইনভাইট ব্যানার', name_en: 'Invite Banner' },
@@ -53,7 +54,18 @@ function normalizeHomeLayout(value) {
     out.push({ id, visible: item.visible !== false });
   }
   for (const id of HOME_SECTION_IDS) {
-    if (!seen.has(id)) out.push({ id, visible: true });
+    if (seen.has(id)) continue;
+    // A section added by a later update (link_cards, v1.1.9) slots into
+    // its factory position — right after quick_actions — instead of
+    // landing at the very end of a layout saved before it existed.
+    if (id === 'link_cards') {
+      const at = out.findIndex((s) => s.id === 'quick_actions');
+      if (at >= 0) {
+        out.splice(at + 1, 0, { id, visible: true });
+        continue;
+      }
+    }
+    out.push({ id, visible: true });
   }
   return out;
 }

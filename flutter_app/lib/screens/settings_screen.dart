@@ -7,15 +7,16 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
-import '../admin/admin_gate_screen.dart';
 import '../admin/admin_panel_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
 import 'support_screen.dart';
 
-/// Settings. Contains the locked "Admin Panel" entry: every user can see
-/// the label, but opening it requires the server-side admin gate
-/// (role == admin + admin password). Nothing is unlocked on the device.
+/// Settings. The "Admin Panel" entry is rendered ONLY for the admin
+/// account — normal users see no trace of it (owner's request after
+/// spotting the tile on a regular user's phone). One tap opens the
+/// panel for the admin; the server still enforces the admin role on
+/// every admin API call as the real backstop.
 ///
 /// The bottom "সাহায্য ও তথ্য" (Help & About) section shows the developer
 /// credit and a WhatsApp contact row. The number comes from the server
@@ -62,7 +63,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final uri = Uri.parse('https://wa.me/$_whatsappDigits');
     final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
     if (!ok && mounted) {
-      showMessage(context, 'WhatsApp খোলা যায়নি। নম্বরটি হলো $_supportWhatsapp',
+      showMessage(
+          context, 'WhatsApp খোলা যায়নি। নম্বরটি হলো $_supportWhatsapp',
           error: true);
     }
   }
@@ -134,8 +136,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: lang.t('সাপোর্ট', 'Support'),
               subtitle: lang.t('অ্যাপে মেসেজ পাঠান — Admin উত্তর দেবে',
                   'Message us in the app — the admin will reply'),
-              onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) => const SupportScreen())),
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SupportScreen())),
             ),
             _tile(
               context,
@@ -152,50 +154,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
               title: lang.t('পাসওয়ার্ড পরিবর্তন', 'Change Password'),
               onTap: () => _showChangePassword(context),
             ),
-            const SizedBox(height: 10),
-            const Divider(color: Colors.white12),
-            const SizedBox(height: 6),
-            // -------- Admin Panel entry --------
-            // The owner asked for one-tap entry: when the signed-in
-            // account IS the admin, the panel opens directly (the
-            // server still enforces the admin role on every admin API
-            // call, and the account login itself is the protection).
-            // The password gate remains for any other account.
-            GlassCard(
-              onTap: () {
-                final auth = context.read<AuthProvider>();
-                if (auth.user?.isAdmin ?? false) {
+            // -------- Admin Panel entry (admin account only) --------
+            // Hidden entirely from normal users. One-tap entry for the
+            // owner: the server still enforces the admin role on every
+            // admin API call, and the account login itself is the
+            // protection.
+            if (user?.isAdmin ?? false) ...[
+              const SizedBox(height: 10),
+              const Divider(color: Colors.white12),
+              const SizedBox(height: 6),
+              GlassCard(
+                onTap: () {
                   auth.setAdminVerified(true);
                   Navigator.of(context).push(MaterialPageRoute(
                       builder: (_) => const AdminPanelScreen()));
-                } else {
-                  Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const AdminGateScreen()));
-                }
-              },
-              child: Row(
-                children: [
-                  Icon(Icons.admin_panel_settings,
-                      color: AppColors.purpleBright, size: 28),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text('Admin Panel',
-                            style: TextStyle(
-                                fontSize: 16, fontWeight: FontWeight.w800)),
-                        Text(lang.t('শুধুমাত্র Admin-এর জন্য', 'Admins only'),
-                            style: const TextStyle(color: AppColors.textMuted)),
-                      ],
+                },
+                child: Row(
+                  children: [
+                    Icon(Icons.admin_panel_settings,
+                        color: AppColors.purpleBright, size: 28),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('Admin Panel',
+                              style: TextStyle(
+                                  fontSize: 16, fontWeight: FontWeight.w800)),
+                          Text(lang.t('শুধুমাত্র Admin-এর জন্য', 'Admins only'),
+                              style:
+                                  const TextStyle(color: AppColors.textMuted)),
+                        ],
+                      ),
                     ),
-                  ),
-                  StatusPill(
-                      label: lang.t('লক করা', 'Locked'),
-                      color: AppColors.orange),
-                ],
+                    StatusPill(
+                        label: lang.t('লক করা', 'Locked'),
+                        color: AppColors.orange),
+                  ],
+                ),
               ),
-            ),
+            ],
             const SizedBox(height: 18),
             _tile(
               context,
@@ -284,7 +282,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(lang.t('WhatsApp-এ যোগাযোগ করুন',
+                                Text(
+                                    lang.t('WhatsApp-এ যোগাযোগ করুন',
                                         'Contact on WhatsApp'),
                                     style: const TextStyle(
                                         fontWeight: FontWeight.w700,
@@ -394,7 +393,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
             TextField(
               controller: current,
               obscureText: true,
-              decoration: const InputDecoration(labelText: 'বর্তমান পাসওয়ার্ড'),
+              decoration:
+                  const InputDecoration(labelText: 'বর্তমান পাসওয়ার্ড'),
             ),
             const SizedBox(height: 12),
             TextField(
@@ -433,14 +433,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 }
 
-const String _privacyBn = '''Data entry Homework আপনার নাম, Gmail ঠিকানা ও WhatsApp নম্বর শুধু অ্যাকাউন্ট তৈরি ও পরিচালনার জন্য ব্যবহার করে।
+const String _privacyBn =
+    '''Data entry Homework আপনার নাম, Gmail ঠিকানা ও WhatsApp নম্বর শুধু অ্যাকাউন্ট তৈরি ও পরিচালনার জন্য ব্যবহার করে।
 
 • আপনার ব্যালেন্স, টাস্ক ও উইথড্রর তথ্য আমাদের সার্ভারে নিরাপদে সংরক্ষিত থাকে।
 • আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না।
 • অ্যাপ কোনো SMS পড়ে না এবং লোকেশন ট্র্যাক করে না।
 • কোনো তথ্য মুছতে চাইলে WhatsApp-এ যোগাযোগ করুন।''';
 
-const String _privacyEn = '''Data entry Homework uses your name, Gmail address and WhatsApp number only to create and manage your account.
+const String _privacyEn =
+    '''Data entry Homework uses your name, Gmail address and WhatsApp number only to create and manage your account.
 
 • Your balance, task and withdrawal records are stored securely on our server.
 • We never sell your information to third parties.

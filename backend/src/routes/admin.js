@@ -46,6 +46,27 @@ router.post('/users/:id/ban', asyncRoute(async (req, res) => res.json({ user: us
 router.post('/users/:id/suspend', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'suspended', 'admin.user_suspend')) })));
 router.post('/users/:id/restore', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'active', 'admin.user_restore')) })));
 
+// Community Feed posting ban: canPost=false blocks feed posts AND
+// comments for this user (enforced in routes/feed.js); true restores.
+router.put('/users/:id/posting', asyncRoute(async (req, res) => {
+  const raw = (req.body || {}).canPost !== undefined
+    ? (req.body || {}).canPost
+    : (req.body || {}).can_post;
+  if (!(typeof raw === 'boolean' || raw === 'true' || raw === 'false')) {
+    throw fail(400, 'canPost must be a boolean');
+  }
+  const canPost = raw === true || raw === 'true';
+  const { rows } = await pool.query(
+    'UPDATE users SET can_post=$2, updated_at=now() WHERE id=$1 RETURNING *',
+    [req.params.id, canPost]
+  );
+  if (!rows.length) throw fail(404, 'User not found');
+  await audit(pool, req.user.id,
+    canPost ? 'admin.user_posting_unban' : 'admin.user_posting_ban',
+    'user', req.params.id, req.ip, { canPost });
+  res.json({ ok: true, canPost, user: userView(rows[0]) });
+}));
+
 // ------------------------------------------------------------------ tasks
 const TASK_CATEGORIES = [
   'data_entry', 'survey', 'video', 'app_install', 'image_tagging', 'other',
@@ -510,6 +531,24 @@ router.put('/settings', asyncRoute(async (req, res) => {
       const v = b.telegram_gate_enabled;
       if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'telegram_gate_enabled must be a boolean');
       await setSetting(client, 'telegram_gate_enabled', v === true || v === 'true', req.user.id);
+    }
+    // Community Feed: master switch + daily post limit per user
+    // (0 = unlimited), enforced server-side in routes/feed.js.
+    if (b.feed_enabled !== undefined) {
+      const v = b.feed_enabled;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'feed_enabled must be a boolean');
+      await setSetting(client, 'feed_enabled', v === true || v === 'true', req.user.id);
+    }
+    if (b.feed_max_posts_per_day !== undefined) {
+      const n = Number(b.feed_max_posts_per_day);
+      if (!Number.isInteger(n) || n < 0 || n > 1000) throw fail(400, 'feed_max_posts_per_day must be an integer between 0 and 1000');
+      await setSetting(client, 'feed_max_posts_per_day', n, req.user.id);
+    }
+    // Default app language: 'en' or 'bn' only. Applies to every user who
+    // has not explicitly chosen a language in their own Settings.
+    if (b.app_language !== undefined) {
+      if (b.app_language !== 'en' && b.app_language !== 'bn') throw fail(400, "app_language must be 'en' or 'bn'");
+      await setSetting(client, 'app_language', b.app_language, req.user.id);
     }
     // Home screen layout: an array of {id, visible} (or its JSON string).
     // Normalized before storing — unknown ids dropped, duplicates removed,

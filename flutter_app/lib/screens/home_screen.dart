@@ -7,6 +7,7 @@ import '../l10n/app_strings.dart';
 import '../models/ads_config.dart';
 import '../models/app_notification.dart';
 import '../models/banner_item.dart';
+import '../models/link_card.dart';
 import '../models/home_layout.dart';
 import '../models/task_model.dart';
 import '../models/user_model.dart';
@@ -47,6 +48,7 @@ class _HomeScreenState extends State<HomeScreen> {
   AppSettings _settings = const AppSettings();
   List<AppTask> _tasks = const [];
   List<BannerItem> _banners = const [];
+  List<LinkCard> _linkCards = const [];
   bool _loading = true;
   String? _error;
   bool _claimingBonus = false;
@@ -82,11 +84,18 @@ class _HomeScreenState extends State<HomeScreen> {
       try {
         banners = await api.banners();
       } catch (_) {}
+      // Dashboard link cards the owner added (Admin Panel → লিংক কার্ড).
+      // Optional: on failure the section simply renders nothing.
+      List<LinkCard> linkCards = const [];
+      try {
+        linkCards = await api.linkCards();
+      } catch (_) {}
       if (mounted) {
         setState(() {
           _wallet = wallet;
           _tasks = tasks;
           _banners = banners;
+          _linkCards = linkCards;
           _loading = false;
         });
       }
@@ -553,6 +562,8 @@ class _HomeScreenState extends State<HomeScreen> {
           const SizedBox(height: 20),
         ],
       ),
+      // ---- Owner link cards (Admin Panel → লিংক কার্ড); empty = hidden.
+      'link_cards': _linkCardsSection(lang),
       // ---- More Tasks (Coming Soon rows, sample style) ----
       'more_tasks': Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -695,6 +706,67 @@ class _HomeScreenState extends State<HomeScreen> {
         const SizedBox(height: 8),
       ],
     );
+  }
+
+  /// Owner-added dashboard link cards. Each card: image on top, title,
+  /// gradient Start button opening the link externally. No active cards
+  /// = the section renders nothing at all.
+  Widget _linkCardsSection(LanguageController lang) {
+    if (_linkCards.isEmpty) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SectionHeader(title: lang.t('বিশেষ লিংক', 'Special Links')),
+        const SizedBox(height: 12),
+        for (final card in _linkCards) ...[
+          GlassCard(
+            padding: EdgeInsets.zero,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (card.imageBytes != null)
+                  ClipRRect(
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(20)),
+                    child: AspectRatio(
+                      aspectRatio: 16 / 7,
+                      child:
+                          Image.memory(card.imageBytes!, fit: BoxFit.cover),
+                    ),
+                  ),
+                Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(card.title,
+                          style: const TextStyle(
+                              fontSize: 16.5,
+                              fontWeight: FontWeight.w800,
+                              height: 1.3)),
+                      const SizedBox(height: 12),
+                      GradientButton(
+                        label: lang.t('শুরু করুন', 'Start'),
+                        icon: Icons.play_arrow,
+                        onPressed: () => _openLinkCard(card),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 8),
+      ],
+    );
+  }
+
+  Future<void> _openLinkCard(LinkCard card) async {
+    final uri = Uri.tryParse(card.url);
+    if (uri == null) return;
+    await launchUrl(uri, mode: LaunchMode.externalApplication);
   }
 
   @override
