@@ -1,18 +1,18 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'local_store.dart';
 
 import '../models/user_model.dart';
 import 'api_service.dart';
 
 /// Holds the login session.
 ///
-/// The JWT is kept in flutter_secure_storage (encrypted on device) so the
-/// user stays logged in across app restarts — auto-login — until logout.
+/// The JWT is kept on the device (plain app-private storage, see
+/// [LocalStore]) so the user stays logged in across app restarts —
+/// auto-login — until logout.
 class AuthProvider extends ChangeNotifier {
   AuthProvider(this.api);
 
   final ApiService api;
-  static const _storage = FlutterSecureStorage();
   static const _tokenKey = 'cart3r_jwt';
 
   AppUser? _user;
@@ -45,48 +45,26 @@ class AuthProvider extends ChangeNotifier {
   // ------------------------------------------------------------------
   // Failure-proof token storage.
   //
-  // flutter_secure_storage can throw a PlatformException on devices
-  // whose Android KeyStore / EncryptedSharedPreferences entry got
-  // corrupted (a known failure after app updates on some OEM ROMs).
-  // A storage failure must NEVER break login: the session then simply
-  // lives in memory for this run instead of persisting across restarts.
+  // On-device storage must NEVER break or stall login: on some
+  // phones the encrypted store's KeyStore call hangs forever instead
+  // of throwing (seen on Xiaomi/Android 11 — the server answered the
+  // login with 200, then the app froze before its next request).
+  // LocalStore therefore uses plain SharedPreferences with a hard
+  // timeout on every call, and the login path never awaits the write.
   // ------------------------------------------------------------------
 
   /// Read the saved token; null when absent OR when storage is broken.
-  Future<String?> _readToken() async {
-    try {
-      return await _storage.read(key: _tokenKey);
-    } catch (_) {
-      return null;
-    }
-  }
+  Future<String?> _readToken() => LocalStore.get(_tokenKey);
 
-  /// Persist [token]. If the write fails, delete the (possibly corrupted)
-  /// key and retry once; if it still fails, give up silently — the
-  /// in-memory session is unaffected either way. Never throws.
-  Future<void> _writeToken(String token) async {
-    try {
-      await _storage.write(key: _tokenKey, value: token);
-      return;
-    } catch (_) {
-      // Fall through to the delete-and-retry below.
-    }
-    await _clearToken();
-    try {
-      await _storage.write(key: _tokenKey, value: token);
-    } catch (_) {
-      // Storage stays broken on this device: in-memory session only.
-    }
+  /// Persist [token] in the background. Never awaited by the login
+  /// flow and never throws: the in-memory session is already live, this
+  /// only enables auto-login on the next launch.
+  void _persistToken(String token) {
+    LocalStore.set(_tokenKey, token);
   }
 
   /// Delete the saved token. Never throws.
-  Future<void> _clearToken() async {
-    try {
-      await _storage.delete(key: _tokenKey);
-    } catch (_) {
-      // Nothing more we can do — the in-memory session is already gone.
-    }
-  }
+  Future<void> _clearToken() => LocalStore.remove(_tokenKey);
 
   Future<void> _saveSession(String token, AppUser user) async {
     // Set the in-memory session FIRST: login succeeds even when the
@@ -94,8 +72,9 @@ class AuthProvider extends ChangeNotifier {
     api.accessToken = token;
     _user = user;
     notifyListeners();
-    // Persist for auto-login on the next launch — best effort only.
-    await _writeToken(token);
+    // Persist for auto-login on the next launch — fire-and-forget, so
+    // a slow or broken on-device store can never stall the login.
+    _persistToken(token);
   }
 
   Future<void> login(String identifier, String password) async {

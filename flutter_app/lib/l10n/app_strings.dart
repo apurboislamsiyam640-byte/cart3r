@@ -1,14 +1,13 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../services/local_store.dart';
 
 /// BN/EN language holder for the whole app.
 ///
 /// Bengali is the primary UI language; English is offered as an option in
 /// Settings. Screens pick strings through [t] / the getters below, so the
 /// switch applies everywhere it is used. The choice is persisted on the
-/// device (flutter_secure_storage) and restored on the next launch.
+/// device (plain on-device storage) and restored on the next launch.
 class LanguageController extends ChangeNotifier {
-  static const _storage = FlutterSecureStorage();
   static const _key = 'cart3r_language_is_english';
 
   bool _isEnglish = false;
@@ -20,7 +19,7 @@ class LanguageController extends ChangeNotifier {
 
   Future<void> _restore() async {
     try {
-      final saved = await _storage.read(key: _key);
+      final saved = await LocalStore.get(_key);
       if (saved == '1' && !_isEnglish) {
         _isEnglish = true;
         notifyListeners();
@@ -32,7 +31,7 @@ class LanguageController extends ChangeNotifier {
 
   Future<void> _persist() async {
     try {
-      await _storage.write(key: _key, value: _isEnglish ? '1' : '0');
+      await LocalStore.set(_key, _isEnglish ? '1' : '0');
     } catch (_) {
       // Non-fatal: the choice still applies for this session.
     }

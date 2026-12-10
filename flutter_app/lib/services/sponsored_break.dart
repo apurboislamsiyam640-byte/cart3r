@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'local_store.dart';
 import 'package:provider/provider.dart';
 
 import '../screens/sponsored_break_screen.dart';
@@ -19,7 +19,6 @@ import 'api_service.dart';
 class SponsoredBreak {
   SponsoredBreak._();
 
-  static const _storage = FlutterSecureStorage();
   static const _dateKey = 'cart3r_ad_break_date';
   static const _countKey = 'cart3r_ad_break_count';
 
@@ -48,10 +47,10 @@ class SponsoredBreak {
       // storage, the app's existing storage mechanism).
       var shownToday = 0;
       try {
-        final savedDate = await _storage.read(key: _dateKey);
+        final savedDate = await LocalStore.get(_dateKey);
         if (savedDate == _todayKey()) {
           shownToday =
-              int.tryParse(await _storage.read(key: _countKey) ?? '') ?? 0;
+              int.tryParse(await LocalStore.get(_countKey) ?? '') ?? 0;
         }
       } catch (_) {
         // Storage unreadable: treat as "not shown yet" for today.
@@ -62,9 +61,8 @@ class SponsoredBreak {
       // Count this showing BEFORE pushing the page, so a crash or kill
       // mid-break cannot exceed the daily cap.
       try {
-        await _storage.write(key: _dateKey, value: _todayKey());
-        await _storage.write(
-            key: _countKey, value: '${shownToday + 1}');
+        await LocalStore.set(_dateKey, _todayKey());
+        await LocalStore.set(_countKey, '${shownToday + 1}');
       } catch (_) {
         // Best effort — still show the break.
       }

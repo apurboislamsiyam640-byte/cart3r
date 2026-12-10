@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import '../services/local_store.dart';
 
 /// One selectable app-wide design ("theme"). The app ships with seven of
 /// these built in; the owner picks the active one in the Admin Panel and
@@ -288,7 +288,7 @@ class AppPalettes {
 /// The server is the source of truth (the owner's Admin Panel choice,
 /// delivered as `appTheme` in GET /settings and applied by
 /// [ApiService.settings]); the last applied id is also kept on the device
-/// (flutter_secure_storage, same pattern as LanguageController) so the
+/// (plain on-device storage, same pattern as LanguageController) so the
 /// correct design shows instantly on the next launch, before the settings
 /// fetch returns. Widgets read colors through [AppColors], which delegates
 /// here, and the app root rebuilds on [notifyListeners] — so a change
@@ -300,7 +300,6 @@ class ThemeController extends ChangeNotifier {
 
   static final ThemeController instance = ThemeController._();
 
-  static const _storage = FlutterSecureStorage();
   static const _key = 'cart3r_app_theme';
 
   String _paletteId = AppPalettes.defaultId;
@@ -310,7 +309,7 @@ class ThemeController extends ChangeNotifier {
 
   Future<void> _restore() async {
     try {
-      final saved = await _storage.read(key: _key);
+      final saved = await LocalStore.get(_key);
       if (AppPalettes.isValid(saved) && saved != _paletteId) {
         _paletteId = saved!;
         notifyListeners();
@@ -338,7 +337,7 @@ class ThemeController extends ChangeNotifier {
 
   Future<void> _persist(String id) async {
     try {
-      await _storage.write(key: _key, value: id);
+      await LocalStore.set(_key, id);
     } catch (_) {
       // Non-fatal: the design still applies for this session.
     }

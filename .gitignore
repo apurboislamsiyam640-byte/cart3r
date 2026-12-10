@@ -1,0 +1,4 @@
+
+# Signing secrets - never commit
+android/key.properties
+release-keystore/

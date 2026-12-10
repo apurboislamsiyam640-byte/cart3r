@@ -6,7 +6,6 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../widgets/common_widgets.dart';
 import 'register_screen.dart';
-import 'reset_password_screen.dart';
 
 /// Login with Gmail OR WhatsApp number + password. No OTP.
 class LoginScreen extends StatefulWidget {
@@ -115,17 +114,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   onFieldSubmitted: (_) => _submit(),
                 ),
                 const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: TextButton(
-                    onPressed: () => Navigator.of(context).push(
-                      MaterialPageRoute(
-                          builder: (_) => const ResetPasswordScreen()),
-                    ),
-                    child: Text(
-                        lang.t('পাসওয়ার্ড ভুলে গেছেন?', 'Forgot your password?')),
-                  ),
-                ),
+                // Forgot-password entry hidden for now (user request, 2026-12-10):
+                // email-code reset cannot deliver codes until SMTP is configured
+                // on the server. The ResetPasswordScreen stays in the project and
+                // this link returns once email sending works.
                 const SizedBox(height: 10),
                 GradientButton(
                   label: lang.t('লগইন করুন', 'Log In'),
