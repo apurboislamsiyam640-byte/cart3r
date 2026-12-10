@@ -15,13 +15,6 @@ const authLimiter = rateLimit({ windowMs: 15 * 60 * 1000, max: 30, standardHeade
 
 app.get('/health', (req, res) => res.json({ ok: true, service: 'cart3r-backend' }));
 
-// Temporary network diagnostic: returns a JSON body of roughly `size` bytes
-// so we can test whether a client's connection can carry larger responses.
-app.get('/api/diag', (req, res) => {
-  const size = Math.max(0, Math.min(parseInt(req.query.size, 10) || 100, 20000));
-  res.json({ ok: true, size, pad: 'x'.repeat(size) });
-});
-
 app.use('/api/auth', authLimiter, require('./routes/auth'));
 app.use('/api/settings', require('./routes/settings'));
 app.use('/api/wallet', require('./routes/wallet'));
