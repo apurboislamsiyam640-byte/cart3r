@@ -463,6 +463,14 @@ router.put('/settings', asyncRoute(async (req, res) => {
       if (!APP_THEME_IDS.includes(b.app_theme)) throw fail(400, `app_theme must be one of: ${APP_THEME_IDS.join(', ')}`);
       await setSetting(client, 'app_theme', String(b.app_theme), req.user.id);
     }
+    // Launcher icon: the app ships with 22 built-in icons and applies
+    // whichever id is stored here — switching needs no app update.
+    // Anything outside the known ids is rejected.
+    if (b.app_icon !== undefined) {
+      const APP_ICON_IDS = ['default', 'u_worksmart', 'u_socialpen', 'u_phonesocial', 'u_goldend', 'u_robotposter', 'u_premiumgold', 'u_bluepro', 'u_varsitypro', 'u_phonepro', 'u_crownphone', 'u_robotphone', 'm_crownd', 'm_socialring', 'm_robot', 'm_laptopd', 'm_violetroyal', 'm_emerald', 'm_sunsetred', 'm_pinkcandy', 'm_goldcoins', 'm_homeworkbook'];
+      if (!APP_ICON_IDS.includes(b.app_icon)) throw fail(400, `app_icon must be one of: ${APP_ICON_IDS.join(', ')}`);
+      await setSetting(client, 'app_icon', String(b.app_icon), req.user.id);
+    }
     // Adsterra ads: master switch + per-page banner codes + Direct Links +
     // sponsored break. The codes are the owner's public ad snippets (they
     // render on users' phones by design); validation only guards shape:

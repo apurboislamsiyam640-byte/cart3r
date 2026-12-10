@@ -269,7 +269,8 @@ INSERT INTO app_settings (key, value) VALUES
   ('ad_break_enabled', 'false'::jsonb),            -- sponsored break (visible full-screen ad page at natural break points)
   ('ad_break_url', '""'::jsonb),                   -- sponsored break page URL (usually a Direct Link)
   ('ad_break_max_per_day', '1'::jsonb),            -- max sponsored breaks per user per day (0-10)
-  ('app_theme', '"midnight_neon"'::jsonb)         -- active app design; one of the 7 built-in themes, admin-editable (see routes/admin.js)
+  ('app_theme', '"midnight_neon"'::jsonb),        -- active app design; one of the 7 built-in themes, admin-editable (see routes/admin.js)
+  ('app_icon', '"default"'::jsonb)                  -- active launcher icon; one of the 22 built-in icons, admin-editable (see routes/admin.js)
 ON CONFLICT (key) DO NOTHING;
 
 -- ------------------------------------------- user_no + profile photo

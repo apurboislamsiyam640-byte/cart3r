@@ -41,6 +41,300 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Ready-made launcher icon "u_worksmart": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_worksmart"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_worksmart"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_socialpen": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_socialpen"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_socialpen"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_phonesocial": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_phonesocial"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_phonesocial"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_goldend": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_goldend"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_goldend"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_robotposter": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_robotposter"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_robotposter"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_premiumgold": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_premiumgold"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_premiumgold"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_bluepro": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_bluepro"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_bluepro"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_varsitypro": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_varsitypro"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_varsitypro"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_phonepro": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_phonepro"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_phonepro"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_crownphone": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_crownphone"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_crownphone"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "u_robotphone": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_u_robotphone"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_u_robotphone"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_crownd": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_crownd"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_crownd"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_socialring": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_socialring"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_socialring"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_robot": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_robot"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_robot"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_laptopd": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_laptopd"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_laptopd"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_violetroyal": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_violetroyal"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_violetroyal"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_emerald": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_emerald"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_emerald"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_sunsetred": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_sunsetred"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_sunsetred"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_pinkcandy": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_pinkcandy"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_pinkcandy"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_goldcoins": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_goldcoins"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_goldcoins"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
+        <!-- Ready-made launcher icon "m_homeworkbook": enabled only when the owner
+             picks it in Admin Panel (see lib/icons/app_icons.dart). -->
+        <activity-alias
+            android:name=".Icon_m_homeworkbook"
+            android:enabled="false"
+            android:exported="true"
+            android:icon="@drawable/icon_m_homeworkbook"
+            android:label="Data entry Homework"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />

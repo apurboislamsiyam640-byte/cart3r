@@ -14,6 +14,7 @@ import 'admin_submissions_screen.dart';
 import 'admin_support_screen.dart';
 import 'admin_task_create_screen.dart';
 import 'admin_telegram_settings_screen.dart';
+import 'admin_icon_screen.dart';
 import 'admin_theme_screen.dart';
 import 'admin_users_screen.dart';
 import 'admin_withdrawals_screen.dart';
@@ -196,6 +197,13 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 subtitle: '৭টি রেডিমেড ডিজাইন — সিলেক্ট করলেই সবার অ্যাপে বদলে যাবে',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminThemeScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.apps_outlined,
+                title: 'অ্যাপ আইকন',
+                subtitle: '২২টি আইকন — সিলেক্ট করলেই সবার ফোনে আইকন বদলে যাবে',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminIconScreen())),
               ),
               _AdminTile(
                 icon: Icons.send_outlined,

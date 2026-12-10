@@ -107,6 +107,12 @@ class AppSettings {
   /// whenever settings are fetched, so switching needs no app update.
   final String appTheme;
 
+  /// Active launcher icon id (one of the 22 built-in icons, see
+  /// icons/app_icons.dart AppIcons). Chosen by the owner in the Admin
+  /// Panel and served by GET /settings; applied via AppIconController
+  /// whenever settings are fetched, so switching needs no app update.
+  final String appIcon;
+
   /// Adsterra ads config (master switch, per-slot banner codes, sponsored
   /// Direct Link cards, sponsored break), served by GET /settings under
   /// `ads` and edited in the Admin Panel. See models/ads_config.dart.
@@ -133,6 +139,7 @@ class AppSettings {
     this.telegramGateEnabled = true,
     this.telegramChannelUrl = 'https://t.me/dataentrywork640',
     this.appTheme = 'midnight_neon',
+    this.appIcon = 'default',
     this.ads = const AdsConfig(),
   });
 
@@ -190,6 +197,7 @@ class AppSettings {
       telegramChannelUrl: text('telegramChannelUrl', 'telegram_channel_url',
           'https://t.me/dataentrywork640'),
       appTheme: text('appTheme', 'app_theme', 'midnight_neon'),
+      appIcon: text('appIcon', 'app_icon', 'default'),
       ads: AdsConfig.fromJson(j['ads']),
     );
   }

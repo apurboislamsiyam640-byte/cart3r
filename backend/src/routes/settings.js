@@ -13,6 +13,13 @@ const router = express.Router();
 const APP_THEME_IDS = ['midnight_neon', 'royal_gold', 'emerald', 'sunset_red', 'pink_candy', 'ocean_cyan', 'violet_royal'];
 const DEFAULT_APP_THEME = 'midnight_neon';
 
+// The app ships with 22 built-in launcher icons (default + 11 owner
+// designs + 10 ready-made); the owner picks one in the Admin Panel and
+// it is served to every app as `appIcon` (no app update needed to
+// switch). Keep this list in sync with AppIcons in the app.
+const APP_ICON_IDS = ['default', 'u_worksmart', 'u_socialpen', 'u_phonesocial', 'u_goldend', 'u_robotposter', 'u_premiumgold', 'u_bluepro', 'u_varsitypro', 'u_phonepro', 'u_crownphone', 'u_robotphone', 'm_crownd', 'm_socialring', 'm_robot', 'm_laptopd', 'm_violetroyal', 'm_emerald', 'm_sunsetred', 'm_pinkcandy', 'm_goldcoins', 'm_homeworkbook'];
+const DEFAULT_APP_ICON = 'default';
+
 // ---------------------------------------------------------------------------
 // GET /api/settings — public (any logged-in user) app settings.
 //
@@ -26,7 +33,7 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     homeBanner, notice, supportWhatsapp, supportTelegram, comingSoon,
     activeCategory, latestVersionCode, latestVersionName, updateUrl,
     updateMessage, forceUpdate, homeLayoutRaw,
-    telegramGateEnabled, telegramChannelUrl, appThemeRaw,
+    telegramGateEnabled, telegramChannelUrl, appThemeRaw, appIconRaw,
     adsEnabled, adBannerHome, adBannerTasks, adBannerWallet, adBannerProfile,
     adDirect1Title, adDirect1Url, adDirect2Title, adDirect2Url,
     adDirect3Title, adDirect3Url,
@@ -61,6 +68,9 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     // Active app design (theme id). Admin-editable; unknown values fall
     // back to the default design so the app always gets a valid id.
     getSetting(null, 'app_theme', DEFAULT_APP_THEME),
+    // Active launcher icon id. Admin-editable; unknown values fall back
+    // to the default icon so the app always gets a valid id.
+    getSetting(null, 'app_icon', DEFAULT_APP_ICON),
     // Adsterra ads (owner pastes his codes/links in the Admin Panel). The
     // codes are the owner's PUBLIC ad snippets — they are meant to be
     // rendered on users' phones, so serving them here is by design; they
@@ -109,6 +119,7 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     telegramGateEnabled: telegramGateEnabled === true || telegramGateEnabled === 'true',
     telegramChannelUrl: String(telegramChannelUrl || 'https://t.me/dataentrywork640'),
     appTheme: APP_THEME_IDS.includes(appThemeRaw) ? appThemeRaw : DEFAULT_APP_THEME,
+    appIcon: APP_ICON_IDS.includes(appIconRaw) ? appIconRaw : DEFAULT_APP_ICON,
     // Ads config exactly as stored; the app applies the master switch and
     // per-slot emptiness rules. See models/ads_config.dart in the app.
     ads: {

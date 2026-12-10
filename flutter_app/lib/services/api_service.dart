@@ -14,6 +14,7 @@ import '../models/user_model.dart';
 import '../models/wallet_model.dart';
 import '../models/withdrawal_model.dart';
 import '../theme/app_theme.dart';
+import 'app_icon_controller.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -297,6 +298,18 @@ class ApiService {
     // means every settings fetch (startup, Home load, refresh) re-skins
     // the app when the owner picks a different design in the Admin Panel.
     ThemeController.instance.applyFromServer(settings.appTheme);
+    // Same idea for the launcher icon: the owner's Admin Panel choice
+    // rides along with the settings and applies on every phone. Only
+    // apply it when the server actually sent the key — older server code
+    // (before the v1.1.7 deploy) has no app_icon, and a missing key must
+    // never reset a locally picked icon back to the default.
+    final rawSettings = (data['settings'] is Map)
+        ? (data['settings'] as Map)
+        : data;
+    if (rawSettings.containsKey('appIcon') ||
+        rawSettings.containsKey('app_icon')) {
+      await AppIconController.instance.applyFromServer(settings.appIcon);
+    }
     return settings;
   }
 
