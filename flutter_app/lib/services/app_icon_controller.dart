@@ -46,13 +46,15 @@ class AppIconController {
   }
 
   /// Switch the launcher icon now. Unknown ids are ignored; the choice is
-  /// persisted so it survives restarts.
+  /// persisted so it survives restarts. The native switch is applied on
+  /// every call, not only when the id changed: if an earlier native call
+  /// failed silently, the next settings fetch must be able to heal it
+  /// instead of trusting the persisted id.
   Future<void> setIcon(String id) async {
     if (!AppIcons.isValid(id)) return;
-    final changed = id != _iconId;
     _iconId = id;
     await _persist(id);
-    if (changed) await _applyNative(id);
+    await _applyNative(id);
   }
 
   /// Apply the icon id the server sent in GET /settings.

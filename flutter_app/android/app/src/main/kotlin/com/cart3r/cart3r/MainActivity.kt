@@ -52,7 +52,13 @@ class MainActivity : FlutterActivity() {
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 if (call.method == "setIcon") {
-                    val alias = call.argument<String>("alias") ?: "default"
+                    // Dart sends the alias as declared in app_icons.dart,
+                    // WITH a leading dot (".Icon_u_worksmart"); the
+                    // ALIASES list and the manifest component names use
+                    // the dot-less form. Normalize before comparing —
+                    // without this, every non-default icon was rejected.
+                    val alias = (call.argument<String>("alias") ?: "default")
+                        .removePrefix(".")
                     result.success(setIcon(alias))
                 } else {
                     result.notImplemented()
