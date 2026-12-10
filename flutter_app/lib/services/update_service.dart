@@ -195,11 +195,16 @@ class _DownloadDialogState extends State<_DownloadDialog> {
   }
 
   /// Streams the APK into the temp directory as CART3R-update.apk.
-  /// Throws on any network / IO failure.
+  /// Throws on any network / IO failure. Both the connect and the
+  /// transfer are time-boxed (30s without a single byte is a dead
+  /// connection), so the non-dismissible progress dialog ALWAYS exits —
+  /// with the file, or with null and an error message.
   Future<File> _downloadApk(String url) async {
     final client = http.Client();
     try {
-      final response = await client.send(http.Request('GET', Uri.parse(url)));
+      final response = await client
+          .send(http.Request('GET', Uri.parse(url)))
+          .timeout(const Duration(seconds: 30));
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw HttpException('Download failed (${response.statusCode})');
       }
@@ -209,7 +214,8 @@ class _DownloadDialogState extends State<_DownloadDialog> {
       final sink = file.openWrite();
       var received = 0;
       try {
-        await for (final chunk in response.stream) {
+        await for (final chunk
+            in response.stream.timeout(const Duration(seconds: 30))) {
           sink.add(chunk);
           received += chunk.length;
           if (mounted && total > 0) {

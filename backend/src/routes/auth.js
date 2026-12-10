@@ -137,9 +137,16 @@ router.post('/login', async (req, res, next) => {
     }
     await pool.query('UPDATE users SET failed_login_count=0, locked_until=NULL, last_login_at=now(), updated_at=now() WHERE id=$1', [user.id]);
     await audit(pool, user.id, 'user.login', 'user', user.id, req.ip, {});
-    // Include avatar_data + user_no so the app shows the photo/User ID
-    // immediately, without waiting for a session-restore /me fetch.
-    res.json({ token: signToken(user), user: userView(await userWithProfile(user.id)) });
+    // Keep the login response SMALL: the profile photo (base64, up to
+    // ~400 KB) is deliberately NOT included here — on slow mobile networks
+    // a large login response can fail to arrive and the app then reports a
+    // false "server unreachable" error even though the login succeeded.
+    // The app fetches the photo via GET /auth/me (session restore/profile).
+    const profile = await userWithProfile(user.id);
+    const view = userView(profile);
+    view.avatar_data = null;
+    view.avatarData = null;
+    res.json({ token: signToken(user), user: view });
   } catch (err) { next(err); }
 });
 

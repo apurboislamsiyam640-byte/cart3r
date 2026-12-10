@@ -50,6 +50,18 @@ class _LoginScreenState extends State<LoginScreen> {
       // The server may temporarily lock the account after repeated wrong
       // passwords and flags it for admin review — its message is shown as-is.
       if (mounted) showMessage(context, e.message, error: true);
+    } catch (_) {
+      // Non-server failure (e.g. a device-side platform/storage error):
+      // never leave the user staring at a silent spinner.
+      if (mounted) {
+        showMessage(
+          context,
+          context.read<LanguageController>().t(
+              'কিছু একটা সমস্যা হয়েছে। অ্যাপের ডাটা ক্লিয়ার করে আবার চেষ্টা করুন।',
+              'Something went wrong. Please clear the app data and try again.'),
+          error: true,
+        );
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

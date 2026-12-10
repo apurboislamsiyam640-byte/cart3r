@@ -96,6 +96,17 @@ class _HomeScreenState extends State<HomeScreen> {
           _loading = false;
         });
       }
+    } catch (_) {
+      // Non-API failure (e.g. a malformed payload failing to parse):
+      // the spinner must still exit, landing on the retryable error view.
+      if (mounted) {
+        setState(() {
+          _error = context.read<LanguageController>().t(
+              'কিছু একটা সমস্যা হয়েছে। আবার চেষ্টা করুন।',
+              'Something went wrong. Please try again.');
+          _loading = false;
+        });
+      }
     }
   }
 

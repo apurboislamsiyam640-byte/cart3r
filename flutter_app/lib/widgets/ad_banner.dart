@@ -39,38 +39,47 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '</head><body style="margin:0;display:flex;justify-content:center;'
         'align-items:center;background:transparent">$code</body></html>';
-    _controller = WebViewController()
-      ..setJavaScriptMode(JavaScriptMode.unrestricted)
-      ..setBackgroundColor(const Color(0x00000000))
-      ..setNavigationDelegate(
-        NavigationDelegate(
-          onNavigationRequest: (request) {
-            final url = request.url;
-            // The initial document load (about:blank / data:) is the ad
-            // itself — let it through. Any real http(s) navigation after
-            // that is an ad click: hand it to the external browser and
-            // keep the app where it is.
-            if (url.startsWith('http://') || url.startsWith('https://')) {
-              final uri = Uri.tryParse(url);
-              if (uri != null) {
-                launchUrl(uri, mode: LaunchMode.externalApplication);
+    final WebViewController controller;
+    try {
+      controller = WebViewController()
+        ..setJavaScriptMode(JavaScriptMode.unrestricted)
+        ..setBackgroundColor(const Color(0x00000000))
+        ..setNavigationDelegate(
+          NavigationDelegate(
+            onNavigationRequest: (request) {
+              final url = request.url;
+              // The initial document load (about:blank / data:) is the ad
+              // itself — let it through. Any real http(s) navigation after
+              // that is an ad click: hand it to the external browser and
+              // keep the app where it is.
+              if (url.startsWith('http://') || url.startsWith('https://')) {
+                final uri = Uri.tryParse(url);
+                if (uri != null) {
+                  launchUrl(uri, mode: LaunchMode.externalApplication);
+                }
+                return NavigationDecision.prevent;
               }
-              return NavigationDecision.prevent;
-            }
-            return NavigationDecision.navigate;
-          },
-          onWebResourceError: (error) {
-            // A failed main-frame load collapses the slot silently instead
-            // of leaving a broken box on screen.
-            if (error.isForMainFrame == true && mounted) {
-              setState(() => _failed = true);
-            }
-          },
-        ),
-      )
-      // baseUrl gives protocol-relative ad script URLs (//cdn…) an https
-      // scheme to resolve against.
-      ..loadHtmlString(html, baseUrl: 'https://localhost/');
+              return NavigationDecision.navigate;
+            },
+            onWebResourceError: (error) {
+              // A failed main-frame load collapses the slot silently instead
+              // of leaving a broken box on screen.
+              if (error.isForMainFrame == true && mounted) {
+                setState(() => _failed = true);
+              }
+            },
+          ),
+        )
+        // baseUrl gives protocol-relative ad script URLs (//cdn…) an https
+        // scheme to resolve against.
+        ..loadHtmlString(html, baseUrl: 'https://localhost/');
+    } catch (_) {
+      // No usable WebView on this device: collapse the slot. An ad must
+      // never take the screen down with it.
+      _failed = true;
+      return;
+    }
+    _controller = controller;
   }
 
   @override

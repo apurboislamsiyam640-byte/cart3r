@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
+import 'package:cronet_http/cronet_http.dart';
 import 'package:http/http.dart' as http;
 
 import '../config.dart';
@@ -53,9 +55,44 @@ class ApiException implements Exception {
 ///   GET|POST /admin/banners          DELETE /admin/banners/:id
 ///   PUT    /admin/banners/:id/active (show/hide without deleting)
 class ApiService {
-  ApiService({http.Client? client}) : _client = client ?? http.Client();
+  ApiService({http.Client? client}) : _client = client ?? _defaultClient();
 
   final http.Client _client;
+
+  /// The ONE Cronet engine shared by every default [ApiService] client for
+  /// the whole app lifetime. Built lazily on first use and never closed —
+  /// building an engine per request or per instance would be far too heavy.
+  static CronetEngine? _sharedEngine;
+
+  /// Default HTTP transport.
+  ///
+  /// On Android this uses Cronet — the network engine inside Chrome —
+  /// instead of the dart:io socket stack. Verified on the owner's phone
+  /// (Robi mobile data): dart:io requests reached the server and the server
+  /// answered 200 in ~450 ms, yet ~1 KB success responses consistently
+  /// failed to complete through the Dart stack, while Chrome loaded even
+  /// 5 KB responses from the same server on the same connection without
+  /// trouble. Cronet brings Happy Eyeballs, mature loss recovery and
+  /// HTTP/3 support, which is exactly what that carrier path needs.
+  ///
+  /// Any Cronet setup failure (e.g. a device without Google Play Services)
+  /// falls back to the plain dart:io client, as do non-Android platforms.
+  static http.Client _defaultClient() {
+    if (Platform.isAndroid) {
+      try {
+        final engine = _sharedEngine ??= CronetEngine.build(
+          cacheMode: CacheMode.memory,
+          cacheMaxSize: 2 * 1024 * 1024,
+        );
+        // closeEngine stays false: the engine is shared app-wide and must
+        // outlive any single client.
+        return CronetClient.fromCronetEngine(engine);
+      } catch (_) {
+        // Fall through to the plain client below.
+      }
+    }
+    return http.Client();
+  }
 
   /// JWT access token, injected by AuthProvider after login / restore.
   String? accessToken;

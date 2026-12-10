@@ -29,7 +29,7 @@ class AuthProvider extends ChangeNotifier {
   /// Call once at startup: restores the saved session, if any.
   Future<void> restoreSession() async {
     try {
-      final token = await _storage.read(key: _tokenKey);
+      final token = await _readToken();
       if (token != null && token.isNotEmpty) {
         api.accessToken = token;
         _user = await api.me();
@@ -42,11 +42,60 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
+  // ------------------------------------------------------------------
+  // Failure-proof token storage.
+  //
+  // flutter_secure_storage can throw a PlatformException on devices
+  // whose Android KeyStore / EncryptedSharedPreferences entry got
+  // corrupted (a known failure after app updates on some OEM ROMs).
+  // A storage failure must NEVER break login: the session then simply
+  // lives in memory for this run instead of persisting across restarts.
+  // ------------------------------------------------------------------
+
+  /// Read the saved token; null when absent OR when storage is broken.
+  Future<String?> _readToken() async {
+    try {
+      return await _storage.read(key: _tokenKey);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Persist [token]. If the write fails, delete the (possibly corrupted)
+  /// key and retry once; if it still fails, give up silently — the
+  /// in-memory session is unaffected either way. Never throws.
+  Future<void> _writeToken(String token) async {
+    try {
+      await _storage.write(key: _tokenKey, value: token);
+      return;
+    } catch (_) {
+      // Fall through to the delete-and-retry below.
+    }
+    await _clearToken();
+    try {
+      await _storage.write(key: _tokenKey, value: token);
+    } catch (_) {
+      // Storage stays broken on this device: in-memory session only.
+    }
+  }
+
+  /// Delete the saved token. Never throws.
+  Future<void> _clearToken() async {
+    try {
+      await _storage.delete(key: _tokenKey);
+    } catch (_) {
+      // Nothing more we can do — the in-memory session is already gone.
+    }
+  }
+
   Future<void> _saveSession(String token, AppUser user) async {
+    // Set the in-memory session FIRST: login succeeds even when the
+    // on-device storage write below fails.
     api.accessToken = token;
-    await _storage.write(key: _tokenKey, value: token);
     _user = user;
     notifyListeners();
+    // Persist for auto-login on the next launch — best effort only.
+    await _writeToken(token);
   }
 
   Future<void> login(String identifier, String password) async {
@@ -125,7 +174,7 @@ class AuthProvider extends ChangeNotifier {
     api.accessToken = null;
     _user = null;
     _adminVerified = false;
-    await _storage.delete(key: _tokenKey);
+    await _clearToken();
   }
 
   Future<void> logout() async {

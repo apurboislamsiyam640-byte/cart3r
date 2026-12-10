@@ -35,11 +35,28 @@ class _MainShellState extends State<MainShell> {
     // this launch, so interruptions never stack.
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      final updateShown = await UpdateService.maybeShowUpdateDialog(context);
+      // Each step already fails open on its own; the extra guards here
+      // make sure an unexpected throw in one popup can never silently
+      // swallow the rest of the chain (or surface as an unhandled error).
+      var updateShown = false;
+      try {
+        updateShown = await UpdateService.maybeShowUpdateDialog(context);
+      } catch (_) {
+        // Broken update check: continue with the remaining popups.
+      }
       if (!mounted || updateShown) return;
-      final promoShown = await ReferralPromo.maybeShow(context);
+      var promoShown = false;
+      try {
+        promoShown = await ReferralPromo.maybeShow(context);
+      } catch (_) {
+        // Broken promo: continue to the sponsored break.
+      }
       if (!mounted || promoShown) return;
-      await SponsoredBreak.maybeShow(context, trigger: 'app_open');
+      try {
+        await SponsoredBreak.maybeShow(context, trigger: 'app_open');
+      } catch (_) {
+        // The sponsored break is optional decoration — never block entry.
+      }
     });
   }
 

@@ -17,9 +17,11 @@ import 'splash_screen.dart';
 /// channel-join gate applies to this user. Admins are exempt; when the
 /// gate is disabled in settings, or the server says the user already
 /// joined, the app opens normally. Any network failure fails OPEN — a
-/// user is never locked out of the app by a hiccup. While the check runs
-/// the splash spinner shows; the gate screen itself re-verifies against
-/// the server, so a stale cached user object cannot sneak past it.
+/// user is never locked out of the app by a hiccup — and the whole check
+/// is hard-capped at ~15 seconds so it can never spin forever. While the
+/// check runs the splash spinner shows; the gate screen itself
+/// re-verifies against the server, so a stale cached user object cannot
+/// sneak past it.
 class TelegramGate extends StatefulWidget {
   const TelegramGate({super.key});
 
@@ -46,6 +48,21 @@ class _TelegramGateState extends State<TelegramGate> {
       return;
     }
     try {
+      // Hard overall cap: the two server calls below normally resolve in
+      // well under a second each (ApiService also times out every request
+      // at 20s), but the gate decision as a whole must never sit on the
+      // splash spinner longer than ~15 seconds — after that, fail open.
+      await _runCheck().timeout(const Duration(seconds: 15));
+    } catch (_) {
+      // Timeout or any unexpected error: fail open below.
+    }
+    // Still undecided (the check timed out): let the user in. A gate
+    // hiccup must never become an endless loading screen.
+    if (mounted && _phase == _GatePhase.checking) _pass();
+  }
+
+  Future<void> _runCheck() async {
+    try {
       final api = context.read<ApiService>();
       final settings = await api.settings();
       if (!settings.telegramGateEnabled) {
@@ -53,7 +70,9 @@ class _TelegramGateState extends State<TelegramGate> {
         return;
       }
       final status = await api.telegramStatus();
-      if (!mounted) return;
+      // A late answer — arriving after the overall timeout already let
+      // the user in — must not yank them back to the gate.
+      if (!mounted || _phase != _GatePhase.checking) return;
       setState(() =>
           _phase = status.joined ? _GatePhase.passed : _GatePhase.gated);
     } catch (_) {
@@ -169,7 +188,12 @@ class _TelegramGateScreenState extends State<TelegramGateScreen>
   Future<void> _openExternal(String url) async {
     final uri = Uri.tryParse(url);
     if (uri == null) return;
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    try {
+      await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } catch (_) {
+      // No app can handle the link (e.g. Telegram not installed): stay on
+      // the gate screen; the Verify button explains the current state.
+    }
   }
 
   void _onJoinPressed() {
@@ -204,6 +228,10 @@ class _TelegramGateScreenState extends State<TelegramGateScreen>
       showMessage(context, _reasonText(lang, result.reason), error: true);
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
+    } catch (_) {
+      // Unexpected (non-API) failure: still answer the user — the
+      // finally below always releases the Verify spinner.
+      if (mounted) showMessage(context, _reasonText(lang, null), error: true);
     } finally {
       if (mounted && !_success) setState(() => _verifying = false);
     }
