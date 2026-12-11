@@ -55,6 +55,7 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
   final _updateMessage = TextEditingController();
   bool _forceUpdate = false;
   bool _feedEnabled = true;
+  bool _feedPushEnabled = true;
   final _feedMaxPostsPerDay = TextEditingController();
   String _appLanguage = 'en';
 
@@ -136,6 +137,8 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
           !(s['feed_enabled'] == false || s['feed_enabled']?.toString() == 'false');
       _feedMaxPostsPerDay.text =
           (toIntOrNull(s['feed_max_posts_per_day']) ?? 5).toString();
+      _feedPushEnabled = !(s['feed_push_enabled'] == false ||
+          s['feed_push_enabled']?.toString() == 'false');
       _appLanguage = s['app_language']?.toString() == 'bn' ? 'bn' : 'en';
     } on ApiException catch (e) {
       if (mounted) showMessage(context, e.message, error: true);
@@ -190,6 +193,7 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
         'force_update': _forceUpdate,
         'feed_enabled': _feedEnabled,
         'feed_max_posts_per_day': int.parse(_feedMaxPostsPerDay.text.trim()),
+        'feed_push_enabled': _feedPushEnabled,
         'app_language': _appLanguage,
       });
       if (mounted) {
@@ -372,6 +376,20 @@ class _AdminSettingsEditScreenState extends State<AdminSettingsEditScreen> {
                                 color: AppColors.textMuted, fontSize: 12.5)),
                         value: _feedEnabled,
                         onChanged: (v) => setState(() => _feedEnabled = v),
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        title: Text(lang.t('ফিড পোস্টের নোটিফিকেশন',
+                            'Feed post notifications')),
+                        subtitle: Text(
+                            lang.t(
+                                'কেউ ফিডে পোস্ট করলে বাকি সবার মোবাইলে নোটিফিকেশন যাবে',
+                                'When someone posts in the feed, everyone else gets a phone notification'),
+                            style: const TextStyle(
+                                color: AppColors.textMuted, fontSize: 12.5)),
+                        value: _feedPushEnabled,
+                        onChanged: (v) =>
+                            setState(() => _feedPushEnabled = v),
                       ),
                       Padding(
                         padding: const EdgeInsets.only(bottom: 14),

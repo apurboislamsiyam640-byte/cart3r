@@ -6,6 +6,7 @@ const { fail, audit, asyncRoute } = require('../utils');
 const { createNotification } = require('../services/notifications');
 const telegram = require('../services/telegram');
 const { cleanJpegImage } = require('../image');
+const { sendPushToUsers } = require('../services/push');
 
 // ---------------------------------------------------------------------------
 // In-app support chat. One flat support_messages stream per user:
@@ -229,6 +230,14 @@ adminRouter.post('/:userId', asyncRoute(async (req, res) => {
     data: { kind: 'support' },
   });
   await audit(pool, req.user.id, 'admin.support_reply', 'user', req.params.userId, req.ip, {});
+  // Fire-and-forget FCM push; no-ops until the server key is configured.
+  sendPushToUsers([req.params.userId], {
+    title: 'সাপোর্ট / Support',
+    body: text
+      ? (text.length > 120 ? `${text.slice(0, 120)}…` : text)
+      : 'ছবি পাঠানো হয়েছে / Photo sent',
+    data: { type: 'support' },
+  }).catch(() => {});
   res.json({ message: supportMessageView(rows[0]) });
 }));
 

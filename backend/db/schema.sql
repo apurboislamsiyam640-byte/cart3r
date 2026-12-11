@@ -276,6 +276,7 @@ INSERT INTO app_settings (key, value) VALUES
   ('app_icon', '"default"'::jsonb),                 -- active launcher icon; one of the 22 built-in icons, admin-editable (see routes/admin.js)
   ('feed_enabled', 'true'::jsonb),                  -- community Feed tab on/off (Admin Panel); off hides the tab and blocks feed APIs
   ('feed_max_posts_per_day', '5'::jsonb),           -- max feed posts per user per Asia/Dhaka day (0 = unlimited)
+  ('feed_push_enabled', 'true'::jsonb),             -- push every new feed post to other users (Admin Panel on/off)
   ('app_language', '"en"'::jsonb)                   -- default app language 'en'|'bn' (Admin Panel); a user's own Settings choice always wins
 ON CONFLICT (key) DO NOTHING;
 
@@ -419,3 +420,18 @@ CREATE INDEX IF NOT EXISTS idx_feed_stories_active ON feed_stories(expires_at, c
 
 -- Support message deletion (soft): thread shows a "deleted" placeholder.
 ALTER TABLE support_messages ADD COLUMN IF NOT EXISTS is_deleted BOOLEAN NOT NULL DEFAULT false;
+
+
+-- ------------------------------------------------- FCM push device tokens (v1.2.0)
+-- One row per app installation. token is unique; when the same phone logs
+-- in as a different user the API reassigns the row, and FCM UNREGISTERED
+-- responses delete stale rows server-side (src/services/push.js).
+CREATE TABLE IF NOT EXISTS device_tokens (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  token      TEXT NOT NULL UNIQUE,
+  platform   TEXT NOT NULL DEFAULT 'android',
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id);

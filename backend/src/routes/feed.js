@@ -4,6 +4,7 @@ const { pool, getSetting } = require('../db');
 const { requireAuth, requireAdmin } = require('../middleware/auth');
 const { fail, audit, asyncRoute } = require('../utils');
 const { cleanJpegImage } = require('../image');
+const { sendPushToAll } = require('../services/push');
 
 // ---------------------------------------------------------------------------
 // Community Feed (Facebook-like): users post work opinions / experiences
@@ -176,6 +177,21 @@ router.post('/', asyncRoute(async (req, res) => {
     [req.user.id, text, imageData]
   );
   const post = await fetchPost(rows[0].id, req.user.id);
+  // Fire-and-forget push to everyone except the author. The setting is
+  // admin-controlled; push.js no-ops until FIREBASE_SERVICE_ACCOUNT is set.
+  (async () => {
+    const enabled = await getSetting(null, 'feed_push_enabled', true);
+    if (!(enabled === true || enabled === 'true')) return;
+    await sendPushToAll({
+      title: post && post.author && post.author.name
+        ? post.author.name : 'Data entry Homework',
+      body: text
+        ? (text.length > 80 ? `${text.slice(0, 80)}…` : text)
+        : 'নতুন পোস্ট / New post',
+      data: { type: 'feed', postId: rows[0].id },
+      excludeUserId: req.user.id,
+    });
+  })().catch(() => {});
   res.status(201).json({ post });
 }));
 

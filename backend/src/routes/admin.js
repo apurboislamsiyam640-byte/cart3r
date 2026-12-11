@@ -5,6 +5,7 @@ const { pool, withTx, getSetting, setSetting } = require('../db');
 const { requireAdmin } = require('../middleware/auth');
 const { fail, toPaisa, toTaka, txRef, audit, userView, pageParams, asyncRoute } = require('../utils');
 const { createNotification } = require('../services/notifications');
+const { sendPushToUsers, sendPushToAll } = require('../services/push');
 const { normalizeHomeLayout } = require('../home-layout');
 const { credit } = require('./auth');
 const { taskView } = require('./tasks');
@@ -208,6 +209,7 @@ router.get('/submissions', asyncRoute(async (req, res) => {
 
 router.post('/submissions/:id/approve', asyncRoute(async (req, res) => {
   let result;
+  let pushTarget = null;
   await withTx(async (client) => {
     const sub = (await client.query('SELECT * FROM task_submissions WHERE id=$1 FOR UPDATE', [req.params.id])).rows[0];
     if (!sub) throw fail(404, 'Submission not found');
@@ -223,7 +225,17 @@ router.post('/submissions/:id/approve', asyncRoute(async (req, res) => {
     await createNotification(client, { userId: sub.user_id, type: 'task_approved', title: 'Task approved', body: `Your task "${task.title}" was approved. ৳${Number(task.reward_paisa) / 100} added to your wallet.` });
     await audit(client, req.user.id, 'admin.submission_approve', 'task_submission', sub.id, req.ip, { reward: Number(task.reward_paisa) });
     result = upd.rows[0];
+    pushTarget = { userId: sub.user_id, rewardPaisa: Number(task.reward_paisa) };
   });
+  if (pushTarget) {
+    const reward = Number(pushTarget.rewardPaisa) / 100;
+    const rewardText = Number.isInteger(reward) ? String(reward) : reward.toFixed(2);
+    sendPushToUsers([pushTarget.userId], {
+      title: 'কাজ অনুমোদিত / Task approved',
+      body: `আপনার কাজ অনুমোদিত হয়েছে, ৳${rewardText} যোগ হয়েছে। / Your task was approved, ৳${rewardText} added.`,
+      data: { type: 'task' },
+    }).catch(() => {});
+  }
   res.json({ submission: result });
 }));
 
@@ -236,6 +248,14 @@ router.post('/submissions/:id/reject', asyncRoute(async (req, res) => {
   if (!rows.length) throw fail(409, 'Submission not found or not awaiting review');
   await createNotification(pool, { userId: rows[0].user_id, type: 'task_rejected', title: 'Task rejected', body: (req.body || {}).review_note || 'Your submission was rejected. You may start the task again.' });
   await audit(pool, req.user.id, 'admin.submission_reject', 'task_submission', req.params.id, req.ip, {});
+  const reviewNote = String((req.body || {}).review_note || '').trim();
+  sendPushToUsers([rows[0].user_id], {
+    title: 'কাজ প্রত্যাখ্যাত / Task rejected',
+    body: reviewNote
+      ? (reviewNote.length > 120 ? `${reviewNote.slice(0, 120)}…` : reviewNote)
+      : 'আপনার জমা দেওয়া কাজটি প্রত্যাখ্যাত হয়েছে। আবার চেষ্টা করতে পারবেন। / Your submission was rejected. You may try again.',
+    data: { type: 'task' },
+  }).catch(() => {});
   res.json({ submission: rows[0] });
 }));
 
@@ -544,6 +564,13 @@ router.put('/settings', asyncRoute(async (req, res) => {
       if (!Number.isInteger(n) || n < 0 || n > 1000) throw fail(400, 'feed_max_posts_per_day must be an integer between 0 and 1000');
       await setSetting(client, 'feed_max_posts_per_day', n, req.user.id);
     }
+    // Feed post push notifications to all other users (Admin on/off).
+    // Admin-only setting: never served by public GET /api/settings.
+    if (b.feed_push_enabled !== undefined) {
+      const v = b.feed_push_enabled;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'feed_push_enabled must be a boolean');
+      await setSetting(client, 'feed_push_enabled', v === true || v === 'true', req.user.id);
+    }
     // Default app language: 'en' or 'bn' only. Applies to every user who
     // has not explicitly chosen a language in their own Settings.
     if (b.app_language !== undefined) {
@@ -623,6 +650,11 @@ async function broadcastNotification(req, res) {
   if (!b.title) throw fail(400, 'title is required');
   await createNotification(pool, { userId: null, type: b.type || 'announcement', title: String(b.title), body: b.body || '' });
   await audit(pool, req.user.id, 'admin.broadcast', 'notification', null, req.ip, { title: b.title });
+  sendPushToAll({
+    title: String(b.title),
+    body: String(b.body || ''),
+    data: { type: 'broadcast' },
+  }).catch(() => {});
   res.json({ ok: true });
 }
 router.post('/notifications', asyncRoute(broadcastNotification));

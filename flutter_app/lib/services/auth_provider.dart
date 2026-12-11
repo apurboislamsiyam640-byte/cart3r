@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'local_store.dart';
+import 'push_notifications.dart';
 
 import '../models/user_model.dart';
 import 'api_service.dart';
@@ -33,6 +36,7 @@ class AuthProvider extends ChangeNotifier {
       if (token != null && token.isNotEmpty) {
         api.accessToken = token;
         _user = await api.me();
+        unawaited(PushNotifications.instance.registerCurrentToken(api));
       }
     } catch (_) {
       await _clearLocal();
@@ -72,6 +76,7 @@ class AuthProvider extends ChangeNotifier {
     api.accessToken = token;
     _user = user;
     notifyListeners();
+    unawaited(PushNotifications.instance.registerCurrentToken(api));
     // Persist for auto-login on the next launch — fire-and-forget, so
     // a slow or broken on-device store can never stall the login.
     _persistToken(token);
@@ -157,6 +162,9 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // Remove this phone's push token while the JWT is still valid, so
+    // the next account on this phone never receives this user's pushes.
+    await PushNotifications.instance.unregisterCurrentToken(api);
     await api.logout();
     await _clearLocal();
     notifyListeners();

@@ -64,6 +64,7 @@ class ApiException implements Exception {
 ///   GET    /admin/feed               DELETE /admin/feed/:id (+comments)
 ///   PUT    /admin/users/:id/posting  (feed posting ban/unban)
 ///   GET    /admin/support/users      (support messenger: ALL users)
+///   POST|DELETE /devices/token       (FCM push token register/remove)
 ///   GET    /link-cards               (active dashboard link cards)
 ///   GET|POST /admin/link-cards       PUT|DELETE /admin/link-cards/:id
 class ApiService {
@@ -263,6 +264,21 @@ class ApiService {
     return AppUser.fromJson(
         inner is Map ? inner.cast<String, dynamic>() : data);
   }
+
+  /// Registers this phone's FCM token for push notifications. The server
+  /// reassigns the token if a different account logs in on this phone.
+  Future<void> registerDeviceToken(String token) => _request(
+        'POST',
+        '/devices/token',
+        body: {'token': token, 'platform': 'android'},
+      );
+
+  /// Removes this phone's FCM token on logout (best-effort caller-side).
+  Future<void> deleteDeviceToken(String token) => _request(
+        'DELETE',
+        '/devices/token',
+        body: {'token': token},
+      );
 
   Future<void> logout() async {
     try {

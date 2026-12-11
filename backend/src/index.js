@@ -28,6 +28,7 @@ app.use('/api/telegram', require('./routes/telegram'));
 app.use('/api/banners', require('./routes/banners'));
 app.use('/api/feed', require('./routes/feed'));
 app.use('/api/link-cards', require('./routes/link-cards'));
+app.use('/api/devices', require('./routes/devices'));
 // Admin support inbox — mounted before /api/admin so its specific prefix
 // wins; the router applies requireAdmin itself.
 app.use('/api/admin/support', require('./routes/support').adminRouter);

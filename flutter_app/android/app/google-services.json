@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "643481413784",
+    "project_id": "cart3r-db3d3",
+    "storage_bucket": "cart3r-db3d3.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:643481413784:android:008d749c44dd46a8bbc8ed",
+        "android_client_info": {
+          "package_name": "com.cart3r.cart3r"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBwUgXegnIOeuVXoHhRvIRWlArzA8n_bbs"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

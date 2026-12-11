@@ -6,10 +6,14 @@ import 'screens/splash_screen.dart';
 import 'screens/telegram_gate_screen.dart';
 import 'services/api_service.dart';
 import 'services/auth_provider.dart';
+import 'services/push_notifications.dart';
 import 'theme/app_theme.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Push is best-effort: initialize() swallows Firebase/Play Services
+  // failures and is time-boxed inside, so startup/login never depend on it.
+  await PushNotifications.instance.initialize();
   // Wake the free-tier backend (serverless cold start + database) while
   // the splash is on screen, so login / registration don't pay the full
   // wake-up delay. Fire-and-forget — errors are swallowed inside.
@@ -43,6 +47,7 @@ class Cart3rApp extends StatelessWidget {
       child: AnimatedBuilder(
         animation: ThemeController.instance,
         builder: (context, _) => MaterialApp(
+          navigatorKey: PushNotifications.navigatorKey,
           title: 'Data entry Homework',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.dark,
