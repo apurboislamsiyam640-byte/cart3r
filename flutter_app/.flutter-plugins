@@ -1,5 +1,7 @@
 # This is a generated file; do not edit or check into version control.
+connectivity_plus=/home/hatch/.pub-cache/hosted/pub.dev/connectivity_plus-6.1.5/
 cronet_http=/home/hatch/.pub-cache/hosted/pub.dev/cronet_http-1.3.2/
+device_info_plus=/home/hatch/.pub-cache/hosted/pub.dev/device_info_plus-11.3.0/
 file_picker=/home/hatch/.pub-cache/hosted/pub.dev/file_picker-8.3.2/
 file_selector_linux=/home/hatch/.pub-cache/hosted/pub.dev/file_selector_linux-0.9.3+2/
 file_selector_macos=/home/hatch/.pub-cache/hosted/pub.dev/file_selector_macos-0.9.4+2/
@@ -11,6 +13,7 @@ firebase_messaging_web=/home/hatch/.pub-cache/hosted/pub.dev/firebase_messaging_
 flutter_local_notifications=/home/hatch/.pub-cache/hosted/pub.dev/flutter_local_notifications-17.2.4/
 flutter_local_notifications_linux=/home/hatch/.pub-cache/hosted/pub.dev/flutter_local_notifications_linux-4.0.1/
 flutter_plugin_android_lifecycle=/home/hatch/.pub-cache/hosted/pub.dev/flutter_plugin_android_lifecycle-2.0.22/
+flutter_webrtc=/home/hatch/.pub-cache/hosted/pub.dev/flutter_webrtc-0.12.4/
 image_picker=/home/hatch/.pub-cache/hosted/pub.dev/image_picker-1.1.2/
 image_picker_android=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_android-0.8.12+12/
 image_picker_for_web=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_for_web-3.0.6/
@@ -19,6 +22,7 @@ image_picker_linux=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_linux-0.2.
 image_picker_macos=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_macos-0.2.1+2/
 image_picker_windows=/home/hatch/.pub-cache/hosted/pub.dev/image_picker_windows-0.2.1+1/
 jni=/home/hatch/.pub-cache/hosted/pub.dev/jni-0.10.1/
+livekit_client=/home/hatch/.pub-cache/hosted/pub.dev/livekit_client-2.3.6/
 open_filex=/home/hatch/.pub-cache/hosted/pub.dev/open_filex-4.7.0/
 path_provider=/home/hatch/.pub-cache/hosted/pub.dev/path_provider-2.1.5/
 path_provider_android=/home/hatch/.pub-cache/hosted/pub.dev/path_provider_android-2.2.10/

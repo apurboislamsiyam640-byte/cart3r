@@ -29,6 +29,10 @@ app.use('/api/banners', require('./routes/banners'));
 app.use('/api/feed', require('./routes/feed'));
 app.use('/api/link-cards', require('./routes/link-cards'));
 app.use('/api/devices', require('./routes/devices'));
+app.use('/api/live', require('./routes/live').router);
+app.use('/api/dm', require('./routes/dm').router);
+// Public profiles — mounted before /api/admin (specific prefix wins).
+app.use('/api/users', require('./routes/users'));
 // Admin support inbox — mounted before /api/admin so its specific prefix
 // wins; the router applies requireAdmin itself.
 app.use('/api/admin/support', require('./routes/support').adminRouter);
@@ -39,6 +43,10 @@ app.use('/api/admin/telegram', require('./routes/telegram').adminRouter);
 // Admin feed moderation + link cards — same pattern as admin support.
 app.use('/api/admin/feed', require('./routes/feed').adminRouter);
 app.use('/api/admin/link-cards', require('./routes/link-cards').adminRouter);
+// Admin live controls (support queue, demo/group host, calls) — same pattern.
+app.use('/api/admin/live', require('./routes/live').adminRouter);
+// Admin direct-message moderation — same pattern, before /api/admin.
+app.use('/api/admin/dm', require('./routes/dm').adminRouter);
 app.use('/api/admin', require('./routes/admin'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found' }));
@@ -47,7 +55,12 @@ app.use((req, res) => res.status(404).json({ error: 'Not found' }));
 app.use((err, req, res, next) => {
   const status = err.status || 500;
   if (status >= 500) console.error(err);
-  res.status(status).json({ error: status >= 500 ? 'Internal server error' : err.message });
+  const body = { error: status >= 500 ? 'Internal server error' : err.message };
+  // Machine-readable flags some routes attach (e.g. DM/call blocking:
+  // 403 {error:'Blocked', blocked:true, code:'blocked'}).
+  if (status < 500 && err.blocked === true) body.blocked = true;
+  if (status < 500 && err.code) body.code = String(err.code);
+  res.status(status).json(body);
 });
 
 if (require.main === module) {

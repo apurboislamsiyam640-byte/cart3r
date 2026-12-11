@@ -177,9 +177,10 @@ router.post('/', asyncRoute(async (req, res) => {
     [req.user.id, text, imageData]
   );
   const post = await fetchPost(rows[0].id, req.user.id);
-  // Fire-and-forget push to everyone except the author. The setting is
-  // admin-controlled; push.js no-ops until FIREBASE_SERVICE_ACCOUNT is set.
-  (async () => {
+  // Awaited push to everyone except the author (serverless instances
+  // can freeze after the response, so fire-and-forget sends get lost).
+  // The setting is admin-controlled; push.js never throws.
+  await (async () => {
     const enabled = await getSetting(null, 'feed_push_enabled', true);
     if (!(enabled === true || enabled === 'true')) return;
     await sendPushToAll({
@@ -430,3 +431,7 @@ adminRouter.delete('/stories/:id', asyncRoute(async (req, res) => {
 
 module.exports = router;
 module.exports.adminRouter = adminRouter;
+// Shared with routes/users.js (public profile posts) so the post shape
+// and SELECT stay identical to the feed's.
+module.exports.postView = postView;
+module.exports.POST_SELECT = POST_SELECT;

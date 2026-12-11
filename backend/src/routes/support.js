@@ -76,12 +76,13 @@ router.post('/my', requireAuth, asyncRoute(async (req, res) => {
     `INSERT INTO support_messages(user_id, sender, message, image_data) VALUES ($1,'user',$2,$3) RETURNING *`,
     [req.user.id, text, imageData]
   );
-  // Best-effort Telegram alert so the admin notices quickly (fire and
-  // forget — never block or fail the user's send because of it).
+  // Best-effort Telegram alert so the admin notices quickly. Awaited
+  // (serverless freeze would kill a fire-and-forget send); notifyAdmin
+  // never throws, so it cannot fail the user's send.
   const alertBody = text
     ? text.slice(0, 300) + (imageData ? '\n📷 (photo attached)' : '')
     : '📷 Sent a photo';
-  telegram.notifyAdmin(
+  await telegram.notifyAdmin(
     `💬 <b>New support message</b>\nFrom: ${req.user.full_name} (#${req.user.user_no ?? '?'})\n${alertBody}`
   ).catch(() => {});
   res.json({ message: supportMessageView(rows[0]) });
@@ -230,8 +231,9 @@ adminRouter.post('/:userId', asyncRoute(async (req, res) => {
     data: { kind: 'support' },
   });
   await audit(pool, req.user.id, 'admin.support_reply', 'user', req.params.userId, req.ip, {});
-  // Fire-and-forget FCM push; no-ops until the server key is configured.
-  sendPushToUsers([req.params.userId], {
+  // Awaited FCM push: on serverless the instance may freeze after the
+  // response, killing fire-and-forget sends. push.js never throws.
+  await sendPushToUsers([req.params.userId], {
     title: 'সাপোর্ট / Support',
     body: text
       ? (text.length > 120 ? `${text.slice(0, 120)}…` : text)

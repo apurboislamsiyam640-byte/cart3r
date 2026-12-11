@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../l10n/app_strings.dart';
+import '../live/call_screen.dart';
+import '../live/live_api.dart';
+import '../live/live_controller.dart';
 import '../models/user_model.dart';
 import '../services/api_service.dart';
+import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
@@ -21,6 +26,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
   String? _error;
   String _query = '';
   String _filter = 'all'; // all | active | banned
+  String? _callingUserId;
 
   @override
   void initState() {
@@ -97,6 +103,90 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     }
   }
 
+  /// 1-1 audio/video call to this user (admin-initiated). Connects the
+  /// shared live controller, then opens the call screen in ringing
+  /// state; declined/missed shows there plainly.
+  Future<void> _callUser(AppUser user, {required bool video}) async {
+    if (_callingUserId != null) return;
+    final lang = context.read<LanguageController>();
+    final controller = LiveController.instance;
+    if (controller.isActive) {
+      showMessage(
+        context,
+        lang.t('আগে চলমান লাইভ সেশনটি শেষ করুন।',
+            'End the current live session first.'),
+        error: true,
+      );
+      return;
+    }
+    setState(() => _callingUserId = user.id);
+    String? createdCallId;
+    try {
+      final api = LiveApi(context.read<ApiService>());
+      final join = await api.adminCall(user.id, video: video);
+      if (!join.hasGrant || join.id == null) {
+        throw const ApiException('live grant missing', 503);
+      }
+      final callId = join.id!;
+      createdCallId = callId;
+      final result = await controller.connect(
+        kind: LiveKind.call,
+        url: join.url,
+        token: join.token,
+        sessionId: callId,
+        peerName: user.name,
+        video: video,
+        publishMic: true,
+        publishCamera: video,
+        fgsTitle: lang.t('কল চলছে', 'Call active'),
+        fgsBody: lang.t(
+          '${user.name}-এর সঙ্গে কল চলছে — শেষ করতে End চাপুন।',
+          'Call with ${user.name} is on — tap End to finish.',
+        ),
+        fgsEndLabel: lang.t('শেষ করুন', 'End'),
+        endAction: () => api.endCall(callId),
+        reopenBuilder: (_) => CallScreen(
+          callId: callId,
+          peerName: user.name,
+          video: video,
+          isCaller: true,
+        ),
+      );
+      if (!mounted) return;
+      if (result.micPermissionDenied) {
+        showMessage(
+          context,
+          lang.t(
+              'মাইকের অনুমতি পাওয়া যায়নি — ইউজার আপনার কথা শুনতে পাবেন না।',
+              'Microphone permission denied — the user cannot hear you.'),
+        );
+      }
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => CallScreen(
+            callId: callId,
+            peerName: user.name,
+            video: video,
+            isCaller: true,
+          ),
+        ),
+      );
+    } catch (e) {
+      // Connect failed after creating the call: end it so the user is
+      // not left ringing for a call nobody is in.
+      if (createdCallId != null && !controller.isActive) {
+        try {
+          await LiveApi(context.read<ApiService>()).endCall(createdCallId);
+        } catch (_) {
+          // Best effort.
+        }
+      }
+      if (mounted) showMessage(context, liveErrorMessage(e, lang), error: true);
+    } finally {
+      if (mounted) setState(() => _callingUserId = null);
+    }
+  }
+
   void _showDetails(AppUser u) {
     showDialog<void>(
       context: context,
@@ -138,8 +228,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
         children: [
           SizedBox(
             width: 105,
-            child: Text(label,
-                style: const TextStyle(color: AppColors.textMuted)),
+            child:
+                Text(label, style: const TextStyle(color: AppColors.textMuted)),
           ),
           Expanded(
               child: Text(value,
@@ -276,6 +366,46 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                             mainAxisAlignment:
                                                 MainAxisAlignment.end,
                                             children: [
+                                              if (!u.isSuspended &&
+                                                  u.id !=
+                                                      context
+                                                          .read<AuthProvider>()
+                                                          .user
+                                                          ?.id) ...[
+                                                IconButton(
+                                                  onPressed:
+                                                      _callingUserId == null
+                                                          ? () => _callUser(u,
+                                                              video: false)
+                                                          : null,
+                                                  icon: _callingUserId == u.id
+                                                      ? const SizedBox(
+                                                          width: 18,
+                                                          height: 18,
+                                                          child:
+                                                              CircularProgressIndicator(
+                                                                  strokeWidth:
+                                                                      2.2),
+                                                        )
+                                                      : const Icon(
+                                                          Icons.call_outlined,
+                                                          color:
+                                                              AppColors.green),
+                                                  tooltip: 'অডিও কল',
+                                                ),
+                                                IconButton(
+                                                  onPressed:
+                                                      _callingUserId == null
+                                                          ? () => _callUser(u,
+                                                              video: true)
+                                                          : null,
+                                                  icon: Icon(
+                                                      Icons.videocam_outlined,
+                                                      color: AppColors
+                                                          .electricBlue),
+                                                  tooltip: 'ভিডিও কল',
+                                                ),
+                                              ],
                                               if (!u.isSuspended)
                                                 OutlinedButton.icon(
                                                   onPressed: () =>
@@ -303,7 +433,8 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                                     side: const BorderSide(
                                                         color: AppColors.green),
                                                   ),
-                                                  icon: const Icon(Icons.restore,
+                                                  icon: const Icon(
+                                                      Icons.restore,
                                                       size: 16,
                                                       color: AppColors.green),
                                                   label: const Text('Restore',

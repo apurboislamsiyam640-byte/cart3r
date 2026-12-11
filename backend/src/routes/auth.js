@@ -100,8 +100,8 @@ router.post('/register', async (req, res, next) => {
       await audit(client, newUser.id, 'user.register', 'user', newUser.id, req.ip, {});
     });
 
-    telegram.notifyAdmin(telegram.events.newRegistration(newUser)).catch(() => {});
-    if (flaggedReferral) telegram.notifyAdmin(telegram.events.referralFlagged(flaggedReferral)).catch(() => {});
+    await telegram.notifyAdmin(telegram.events.newRegistration(newUser)).catch(() => {});
+    if (flaggedReferral) await telegram.notifyAdmin(telegram.events.referralFlagged(flaggedReferral)).catch(() => {});
     res.status(201).json({ token: signToken(newUser), user: userView(newUser) });
   } catch (err) { next(err); }
 });
@@ -130,7 +130,7 @@ router.post('/login', async (req, res, next) => {
         [user.id, shouldLock ? 0 : count, shouldLock ? new Date(Date.now() + config.lockoutMinutes * 60000) : null]
       );
       await audit(pool, user.id, 'user.login_failed', 'user', user.id, req.ip, { count });
-      if (shouldLock) telegram.notifyAdmin(telegram.events.suspiciousLogin(user, req.ip)).catch(() => {});
+      if (shouldLock) await telegram.notifyAdmin(telegram.events.suspiciousLogin(user, req.ip)).catch(() => {});
       throw fail(401, shouldLock
         ? 'Too many failed attempts. Account locked temporarily and the admin has been alerted.'
         : `Invalid credentials. Warning: account will lock after ${config.maxFailedLogins} failed attempts.`);

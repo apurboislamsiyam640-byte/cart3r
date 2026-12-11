@@ -230,7 +230,7 @@ router.post('/submissions/:id/approve', asyncRoute(async (req, res) => {
   if (pushTarget) {
     const reward = Number(pushTarget.rewardPaisa) / 100;
     const rewardText = Number.isInteger(reward) ? String(reward) : reward.toFixed(2);
-    sendPushToUsers([pushTarget.userId], {
+    await sendPushToUsers([pushTarget.userId], {
       title: 'কাজ অনুমোদিত / Task approved',
       body: `আপনার কাজ অনুমোদিত হয়েছে, ৳${rewardText} যোগ হয়েছে। / Your task was approved, ৳${rewardText} added.`,
       data: { type: 'task' },
@@ -249,7 +249,7 @@ router.post('/submissions/:id/reject', asyncRoute(async (req, res) => {
   await createNotification(pool, { userId: rows[0].user_id, type: 'task_rejected', title: 'Task rejected', body: (req.body || {}).review_note || 'Your submission was rejected. You may start the task again.' });
   await audit(pool, req.user.id, 'admin.submission_reject', 'task_submission', req.params.id, req.ip, {});
   const reviewNote = String((req.body || {}).review_note || '').trim();
-  sendPushToUsers([rows[0].user_id], {
+  await sendPushToUsers([rows[0].user_id], {
     title: 'কাজ প্রত্যাখ্যাত / Task rejected',
     body: reviewNote
       ? (reviewNote.length > 120 ? `${reviewNote.slice(0, 120)}…` : reviewNote)
@@ -571,6 +571,15 @@ router.put('/settings', asyncRoute(async (req, res) => {
       if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'feed_push_enabled must be a boolean');
       await setSetting(client, 'feed_push_enabled', v === true || v === 'true', req.user.id);
     }
+    // Live demo / group call announcement pushes to all users (Admin
+    // on/off). Admin-only settings: never served by public GET /api/settings.
+    for (const key of ['demo_push_enabled', 'group_push_enabled']) {
+      if (b[key] !== undefined) {
+        const v = b[key];
+        if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, `${key} must be a boolean`);
+        await setSetting(client, key, v === true || v === 'true', req.user.id);
+      }
+    }
     // Default app language: 'en' or 'bn' only. Applies to every user who
     // has not explicitly chosen a language in their own Settings.
     if (b.app_language !== undefined) {
@@ -650,7 +659,7 @@ async function broadcastNotification(req, res) {
   if (!b.title) throw fail(400, 'title is required');
   await createNotification(pool, { userId: null, type: b.type || 'announcement', title: String(b.title), body: b.body || '' });
   await audit(pool, req.user.id, 'admin.broadcast', 'notification', null, req.ip, { title: b.title });
-  sendPushToAll({
+  await sendPushToAll({
     title: String(b.title),
     body: String(b.body || ''),
     data: { type: 'broadcast' },

@@ -59,7 +59,7 @@ router.post('/', requireAuth, asyncRoute(async (req, res) => {
     );
     await audit(client, req.user.id, 'withdraw.create', 'withdrawal', withdrawal.id, req.ip, { amount: amountPaisa });
   });
-  telegram.notifyAdmin(telegram.events.withdrawRequest(withdrawal)).catch(() => {});
+  await telegram.notifyAdmin(telegram.events.withdrawRequest(withdrawal)).catch(() => {});
   // The app parses this response directly as the withdrawal object.
   res.status(201).json(view(withdrawal));
 }));

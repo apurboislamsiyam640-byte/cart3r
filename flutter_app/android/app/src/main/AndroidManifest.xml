@@ -3,14 +3,34 @@
       CART3R permissions — intentionally minimal (Master Plan, section: Permission Manager).
       Allowed ONLY:
         INTERNET            -> backend API + Google Sheets/Forms links
-        POST_NOTIFICATIONS  -> task / earnings / announcement notifications
-        CAMERA              -> optional task-proof photos, requested only when needed
+        POST_NOTIFICATIONS  -> task / earnings / announcement notifications,
+                               and the calm "live session active" foreground
+                               notification while a live session runs
+        CAMERA              -> optional task-proof photos, and video calls /
+                               group call when the user turns the camera on;
+                               requested only when needed
         REQUEST_INSTALL_PACKAGES -> in-app update: hand the downloaded update
                                     APK to the Android system installer
                                     (APK-link distribution, no Play Store)
+        RECORD_AUDIO        -> voice in live support / demo / group call /
+                               1-1 calls; requested only when a live session
+                               starts, never in the background on its own
+        MODIFY_AUDIO_SETTINGS, ACCESS_NETWORK_STATE, CHANGE_NETWORK_STATE,
+        BLUETOOTH (<=API 30), BLUETOOTH_ADMIN (<=API 30), BLUETOOTH_CONNECT
+                            -> required by livekit_client / flutter_webrtc
+                               for call audio routing (speaker / headset)
+        FOREGROUND_SERVICE, FOREGROUND_SERVICE_MEDIA_PROJECTION,
+        FOREGROUND_SERVICE_MICROPHONE, WAKE_LOCK
+                            -> LiveForegroundService keeps a user-started
+                               live session (screen share + voice) alive
+                               while the app is in the background, with a
+                               visible notification and an End button.
+                               Screen capture itself always needs the
+                               Android system consent dialog, every time.
       Explicitly NOT used (do not add): any SMS permission (SMS is never
       read, collected or forwarded), any location permission (location is
-      never tracked), accessibility services, or Device Admin.
+      never tracked), storage permissions, accessibility services, or
+      Device Admin.
       Files are attached through the Android system file picker (file_picker),
       which needs no storage permission.
     -->
@@ -18,6 +38,18 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Live features (livekit_client / flutter_webrtc), see comment above. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.BLUETOOTH" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_ADMIN" android:maxSdkVersion="30" />
+    <uses-permission android:name="android.permission.BLUETOOTH_CONNECT" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
 
     <application
@@ -335,6 +367,14 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity-alias>
+        <!-- Foreground service for user-started live sessions (screen
+             share + voice). Started only from the app while it is in the
+             foreground, always with a visible notification + End button.
+             See LiveForegroundService.kt. -->
+        <service
+            android:name=".LiveForegroundService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection|microphone" />
         <!-- FCM background/terminated notifications use this channel,
              matching PushNotifications.channelId in the app. -->
         <meta-data

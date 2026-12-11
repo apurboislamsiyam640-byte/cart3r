@@ -27,6 +27,7 @@ async function notifyAdmin(text) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ chat_id: chatId, text, parse_mode: 'HTML' }),
+      signal: AbortSignal.timeout(10000),
     });
     if (!res.ok) console.error('[telegram] send failed', res.status);
     return res.ok;

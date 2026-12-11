@@ -14,6 +14,15 @@ class AppUser {
   /// Profile photo as a base64 JPEG string, stored on the server (in the
   /// database, not as a file). Null when the user has not set a photo.
   final String? avatarData;
+
+  /// Public-profile fields (v1.3.0), shown on the Facebook-like profile
+  /// page: cover photo (base64 JPEG, null = gradient fallback), short
+  /// bio line and longer About text ('' = not set). Parsed when the
+  /// server sends them (e.g. in /auth/me); the profile page itself
+  /// always re-fetches GET /users/:id/profile for the fresh values.
+  final String? coverData;
+  final String bio;
+  final String about;
   final String role; // "user" | "admin" — assigned by the server only
   final String status; // "active" | "suspended"
   final bool verified; // stays false: no OTP verification is performed
@@ -39,6 +48,9 @@ class AppUser {
     required this.referralCode,
     this.userNo,
     this.avatarData,
+    this.coverData,
+    this.bio = '',
+    this.about = '',
     this.role = 'user',
     this.status = 'active',
     this.verified = false,
@@ -53,20 +65,55 @@ class AppUser {
   bool get isAdmin => role == 'admin';
   bool get isSuspended => status == 'suspended';
   bool get hasAvatar => avatarData != null && avatarData!.isNotEmpty;
+  bool get hasCover => coverData != null && coverData!.isNotEmpty;
+
+  /// Copy with profile-page fields replaced. [clearCover] removes the
+  /// cover photo (a plain null [coverData] means "unchanged", matching
+  /// how profile edits are sent to the server).
+  AppUser copyWith({
+    String? name,
+    String? avatarData,
+    String? coverData,
+    bool clearCover = false,
+    String? bio,
+    String? about,
+  }) =>
+      AppUser(
+        id: id,
+        name: name ?? this.name,
+        email: email,
+        whatsapp: whatsapp,
+        referralCode: referralCode,
+        userNo: userNo,
+        avatarData: avatarData ?? this.avatarData,
+        coverData: clearCover ? null : (coverData ?? this.coverData),
+        bio: bio ?? this.bio,
+        about: about ?? this.about,
+        role: role,
+        status: status,
+        verified: verified,
+        telegramLinked: telegramLinked,
+        telegramJoined: telegramJoined,
+        totalTasks: totalTasks,
+        totalEarnings: totalEarnings,
+        successRate: successRate,
+        createdAt: createdAt,
+      );
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final avatar = (json['avatarData'] ?? json['avatar_data'])?.toString();
+    final cover = (json['coverData'] ?? json['cover_data'])?.toString();
     return AppUser(
       id: json['id']?.toString() ?? '',
       name: json['name']?.toString() ?? '',
       email: json['email']?.toString() ?? '',
-      whatsapp: json['whatsapp']?.toString() ??
-          json['phone']?.toString() ??
-          '',
+      whatsapp: json['whatsapp']?.toString() ?? json['phone']?.toString() ?? '',
       referralCode: json['referralCode']?.toString() ?? '',
-      userNo: toIntOrNull(json['userNo']) ??
-          toIntOrNull(json['user_no']),
+      userNo: toIntOrNull(json['userNo']) ?? toIntOrNull(json['user_no']),
       avatarData: (avatar == null || avatar.isEmpty) ? null : avatar,
+      coverData: (cover == null || cover.isEmpty) ? null : cover,
+      bio: json['bio']?.toString() ?? '',
+      about: json['about']?.toString() ?? '',
       role: json['role']?.toString() ?? 'user',
       status: json['status']?.toString() ?? 'active',
       verified: json['verified'] == true,
@@ -77,8 +124,9 @@ class AppUser {
       totalTasks: toIntOrNull(json['totalTasks']) ?? 0,
       totalEarnings: toDoubleOrNull(json['totalEarnings']) ?? 0,
       successRate: toDoubleOrNull(json['successRate']) ?? 0,
-      createdAt: DateTime.tryParse(
-          json['createdAt']?.toString() ?? json['created_at']?.toString() ?? ''),
+      createdAt: DateTime.tryParse(json['createdAt']?.toString() ??
+          json['created_at']?.toString() ??
+          ''),
     );
   }
 }

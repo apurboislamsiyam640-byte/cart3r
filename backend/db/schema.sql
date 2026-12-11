@@ -435,3 +435,152 @@ CREATE TABLE IF NOT EXISTS device_tokens (
   updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS idx_device_tokens_user ON device_tokens(user_id);
+
+-- ------------------------------------------------- Live features (LiveKit)
+-- Live support (user screen-share + voice), admin screen-share demo,
+-- group audio/video call and 1:1 calls (any user <-> any user, admin
+-- included) run on LiveKit
+-- (src/services/livekit.js, routes/live.js). These tables only track
+-- session state; media never touches this server. room_name is
+-- unguessable (<kind>-<uuid>) and the join token is minted per request,
+-- so knowing a row id alone never grants room access.
+-- Stale rows are expired lazily by the API (ringing call > 60s = missed,
+-- support session > 4h / event > 6h = ended); the partial unique indexes
+-- below make the one-open-session invariants hold even under races.
+
+-- One user's live-support request: 'waiting' until an admin joins
+-- ('active'), then 'ended' by either side.
+CREATE TABLE IF NOT EXISTS live_sessions (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  room_name  TEXT NOT NULL UNIQUE,
+  status     TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','active','ended')),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  started_at TIMESTAMPTZ,
+  ended_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_live_sessions_status_created ON live_sessions(status, created_at);
+CREATE INDEX IF NOT EXISTS idx_live_sessions_user_created ON live_sessions(user_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_live_sessions_one_open_per_user
+  ON live_sessions(user_id) WHERE status IN ('waiting','active');
+
+-- Admin-broadcast rooms: 'demo' (admin screen-share, users watch) and
+-- 'group' (group call, users listen until the admin lets them speak).
+-- At most one active event per type.
+CREATE TABLE IF NOT EXISTS live_events (
+  id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  type       TEXT NOT NULL CHECK (type IN ('demo','group')),
+  room_name  TEXT NOT NULL UNIQUE,
+  status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','ended')),
+  started_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  ended_at   TIMESTAMPTZ
+);
+CREATE INDEX IF NOT EXISTS idx_live_events_type_status ON live_events(type, status, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_live_events_one_active_per_type
+  ON live_events(type) WHERE status = 'active';
+
+-- 1:1 calls: any authenticated user may call any other user (the admin
+-- calling a user is just the caller_id = admin case). Blocked pairs
+-- (user_blocks below) cannot call each other — enforced in routes/live.js.
+CREATE TABLE IF NOT EXISTS live_calls (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  caller_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  callee_id   UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  room_name   TEXT NOT NULL UNIQUE,
+  status      TEXT NOT NULL DEFAULT 'ringing'
+              CHECK (status IN ('ringing','active','declined','ended','missed')),
+  video       BOOLEAN NOT NULL DEFAULT false,
+  created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+  answered_at TIMESTAMPTZ,
+  ended_at    TIMESTAMPTZ,
+  CHECK (caller_id <> callee_id)
+);
+-- v1.3.0 rename safety: if an earlier draft of this schema already created
+-- live_calls with admin_id/user_id, rename in place (no-op otherwise).
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_name = 'live_calls' AND column_name = 'admin_id') THEN
+    ALTER TABLE live_calls RENAME COLUMN admin_id TO caller_id;
+  END IF;
+  IF EXISTS (SELECT 1 FROM information_schema.columns
+              WHERE table_name = 'live_calls' AND column_name = 'user_id') THEN
+    ALTER TABLE live_calls RENAME COLUMN user_id TO callee_id;
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS idx_live_calls_callee_status ON live_calls(callee_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_live_calls_caller_created ON live_calls(caller_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_live_calls_one_ringing_per_callee
+  ON live_calls(callee_id) WHERE status = 'ringing';
+-- Drop the pre-rename index names if the rename path above was taken
+-- (they would duplicate the indexes just created).
+DROP INDEX IF EXISTS idx_live_calls_user_status;
+DROP INDEX IF EXISTS idx_live_calls_admin_created;
+DROP INDEX IF EXISTS idx_live_calls_one_ringing_per_user;
+
+-- Push switches for live demo / group call announcements (Admin Panel
+-- on/off, same pattern as feed_push_enabled). Admin-only settings:
+-- never served by public GET /api/settings.
+INSERT INTO app_settings (key, value) VALUES
+  ('demo_push_enabled', 'true'::jsonb),            -- push all users when the admin starts a live demo
+  ('group_push_enabled', 'true'::jsonb)            -- push all users when the admin starts a group call
+ON CONFLICT (key) DO NOTHING;
+
+-- --------------------------------------- Direct messages + blocking (v1.3.0)
+-- User-to-user 1:1 chat (src/routes/dm.js). One conversation row per pair,
+-- stored canonically with user_a < user_b so the UNIQUE pair can never
+-- duplicate in reverse order. Photos are base64 JPEG text like support
+-- chat (validated in the route via src/image.js, <=800 KB decoded).
+-- Deleted messages are soft-deleted (is_deleted) and masked in API views,
+-- same pattern as support_messages. Blocking (user_blocks) stops new
+-- conversations, new messages and 1:1 calls in BOTH directions; existing
+-- history stays readable. Safe user views in the API expose only
+-- id/name/user_no/avatar — never gmail or whatsapp_number.
+CREATE TABLE IF NOT EXISTS direct_conversations (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_a          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_b          UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now(),
+  last_message_at TIMESTAMPTZ,
+  UNIQUE (user_a, user_b),
+  CHECK (user_a < user_b)
+);
+CREATE INDEX IF NOT EXISTS idx_direct_conversations_user_a
+  ON direct_conversations(user_a, last_message_at DESC NULLS LAST);
+CREATE INDEX IF NOT EXISTS idx_direct_conversations_user_b
+  ON direct_conversations(user_b, last_message_at DESC NULLS LAST);
+
+CREATE TABLE IF NOT EXISTS direct_messages (
+  id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  conversation_id UUID NOT NULL REFERENCES direct_conversations(id) ON DELETE CASCADE,
+  sender_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  text            TEXT NOT NULL DEFAULT '',
+  image_data      TEXT,
+  is_deleted      BOOLEAN NOT NULL DEFAULT false,
+  read_at         TIMESTAMPTZ,
+  created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS idx_direct_messages_conversation_created
+  ON direct_messages(conversation_id, created_at DESC, id DESC);
+-- Unread badge counts: messages from the other side not yet read.
+CREATE INDEX IF NOT EXISTS idx_direct_messages_unread
+  ON direct_messages(conversation_id, sender_id) WHERE read_at IS NULL;
+
+CREATE TABLE IF NOT EXISTS user_blocks (
+  blocker_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  blocked_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (blocker_id, blocked_id),
+  CHECK (blocker_id <> blocked_id)
+);
+CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks(blocked_id);
+
+-- --------------------------------------- Public profiles (v1.3.0)
+-- Facebook-like public profile fields (src/routes/users.js): short bio,
+-- longer about text, and a cover photo (base64 JPEG text like avatar_data,
+-- validated in the route via src/image.js, <=800 KB decoded). All nullable:
+-- NULL = not set / cleared. Idempotent — safe on every setup run.
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS bio TEXT;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS about TEXT;
+ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS cover_data TEXT;

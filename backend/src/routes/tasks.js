@@ -142,7 +142,7 @@ router.post('/:id/submit', requireAuth, asyncRoute(async (req, res) => {
     submission = upd.rows[0];
   });
   if (limitBlock) return res.status(429).json(limitBlock);
-  telegram.notifyAdmin(telegram.events.taskSubmission(submission)).catch(() => {});
+  await telegram.notifyAdmin(telegram.events.taskSubmission(submission)).catch(() => {});
   res.json({ submission });
 }));
 

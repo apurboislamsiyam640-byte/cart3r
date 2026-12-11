@@ -4,7 +4,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../dm/dm_api.dart';
+import '../dm/dm_list_screen.dart';
 import '../l10n/app_strings.dart';
+import '../live/demo_watch_screen.dart';
+import '../live/group_call_screen.dart';
+import '../live/live_api.dart';
+import '../live/live_controller.dart';
+import '../live/live_support_screen.dart';
+import '../live/live_widgets.dart';
 import '../models/support_message.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
@@ -38,6 +46,13 @@ class _SupportScreenState extends State<SupportScreen> {
   String _supportWhatsapp = _fallbackWhatsapp;
   Timer? _refreshTimer;
 
+  /// Demo/group active state for the live cards (polled while open).
+  LiveStatus? _liveStatus;
+  Timer? _liveTimer;
+
+  /// Unread direct messages, shown as a badge on the Messages card.
+  int _dmUnread = 0;
+
   @override
   void initState() {
     super.initState();
@@ -45,13 +60,42 @@ class _SupportScreenState extends State<SupportScreen> {
     _loadWhatsapp();
     // Admin replies appear on their own while this screen is open —
     // no manual refresh needed (owner's request).
-    _refreshTimer =
-        Timer.periodic(const Duration(seconds: 20), (_) => _load(silent: true));
+    _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
+      _load(silent: true);
+      _loadDmUnread();
+    });
+    _loadLive();
+    _liveTimer = Timer.periodic(const Duration(seconds: 6), (_) => _loadLive());
+    _loadDmUnread();
+  }
+
+  Future<void> _loadDmUnread() async {
+    try {
+      final conversations =
+          await DmApi(context.read<ApiService>()).conversations();
+      if (mounted) {
+        setState(() =>
+            _dmUnread = conversations.fold<int>(0, (sum, c) => sum + c.unread));
+      }
+    } catch (_) {
+      // DM not reachable yet: badge stays hidden, support still works.
+    }
+  }
+
+  Future<void> _loadLive() async {
+    try {
+      final status = await LiveApi(context.read<ApiService>()).status();
+      if (mounted) setState(() => _liveStatus = status);
+    } catch (_) {
+      // Live not configured / offline: only the Start Support card
+      // shows, and tapping it surfaces the friendly error.
+    }
   }
 
   @override
   void dispose() {
     _refreshTimer?.cancel();
+    _liveTimer?.cancel();
     _input.dispose();
     _scroll.dispose();
     super.dispose();
@@ -216,7 +260,68 @@ class _SupportScreenState extends State<SupportScreen> {
         child: Column(
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+              child: Column(
+                children: [
+                  LiveEntryCard(
+                    icon: Icons.forum_outlined,
+                    color: AppColors.electricBlue,
+                    title: lang.t('মেসেজ', 'Messages'),
+                    subtitle: _dmUnread > 0
+                        ? lang.t('$_dmUnreadটি নতুন মেসেজ এসেছে — পড়ুন',
+                            '$_dmUnread new messages — read them')
+                        : lang.t('অন্য ইউজারদের সঙ্গে মেসেজ ও কল করুন',
+                            'Message and call other users'),
+                    badgeCount: _dmUnread,
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const DmListScreen()));
+                      if (mounted) _loadDmUnread();
+                    },
+                  ),
+                  LiveEntryCard(
+                    icon: Icons.support_agent,
+                    color: AppColors.purpleBright,
+                    title: 'Start Support',
+                    subtitle: LiveController.instance.isActive &&
+                            LiveController.instance.kind == LiveKind.supportUser
+                        ? lang.t(
+                            'Support চলছে — খুলুন', 'Support is active — open')
+                        : lang.t(
+                            'Admin আপনার স্ক্রিন দেখে সরাসরি সাহায্য করবেন',
+                            'Admin sees your screen and helps you directly'),
+                    live: LiveController.instance.isActive &&
+                        LiveController.instance.kind == LiveKind.supportUser,
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const LiveSupportScreen())),
+                  ),
+                  if (_liveStatus?.demoActive ?? false)
+                    LiveEntryCard(
+                      icon: Icons.live_tv_outlined,
+                      color: AppColors.pink,
+                      title: 'Live Demo',
+                      subtitle: lang.t('Admin-এর লাইভ ডেমো চলছে — দেখুন',
+                          "Admin's live demo is on — watch"),
+                      live: true,
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const DemoWatchScreen())),
+                    ),
+                  if (_liveStatus?.groupActive ?? false)
+                    LiveEntryCard(
+                      icon: Icons.groups_outlined,
+                      color: AppColors.electricBlue,
+                      title: 'Group Call',
+                      subtitle: lang.t('গ্রুপ কল চলছে — যুক্ত হোন',
+                          'Group call is on — join'),
+                      live: true,
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const GroupCallScreen())),
+                    ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
               child: InkWell(
                 onTap: _openWhatsapp,
                 borderRadius: BorderRadius.circular(14),
@@ -241,10 +346,12 @@ class _SupportScreenState extends State<SupportScreen> {
                                 lang.t('WhatsApp-এও যোগাযোগ করতে পারেন',
                                     'You can also reach us on WhatsApp'),
                                 style: const TextStyle(
-                                    fontWeight: FontWeight.w700, fontSize: 13.5)),
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 13.5)),
                             Text(_supportWhatsapp,
                                 style: const TextStyle(
-                                    color: AppColors.textMuted, fontSize: 12.5)),
+                                    color: AppColors.textMuted,
+                                    fontSize: 12.5)),
                           ],
                         ),
                       ),
@@ -275,8 +382,7 @@ class _SupportScreenState extends State<SupportScreen> {
                               onRefresh: _load,
                               child: ListView.builder(
                                 controller: _scroll,
-                                physics:
-                                    const AlwaysScrollableScrollPhysics(),
+                                physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.all(16),
                                 itemCount: _messages.length,
                                 itemBuilder: (context, i) {

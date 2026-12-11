@@ -1,7 +1,9 @@
 package com.cart3r.cart3r
 
 import android.content.ComponentName
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -18,6 +20,7 @@ import io.flutter.plugin.common.MethodChannel
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL = "cart3r/app_icon"
+        private const val LIVE_CHANNEL = "cart3r/live_fgs"
         private const val PACKAGE = "com.cart3r.cart3r"
 
         // Must stay in sync with AppIcons.all aliases in
@@ -64,6 +67,63 @@ class MainActivity : FlutterActivity() {
                     result.notImplemented()
                 }
             }
+
+        // Live-session foreground service channel (see
+        // LiveForegroundService.kt). Dart starts it only while the app is
+        // in the foreground, after the user started a live session (and,
+        // for screen share, after the system consent dialog). The
+        // notification's End button calls back into Dart as
+        // `onEndRequested`, so the session is ended on the server too.
+        val liveChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, LIVE_CHANNEL,
+        )
+        LiveForegroundService.endCallback = {
+            runOnUiThread { liveChannel.invokeMethod("onEndRequested", null) }
+        }
+        liveChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "start" -> {
+                    try {
+                        val intent = Intent(this, LiveForegroundService::class.java).apply {
+                            action = LiveForegroundService.ACTION_START
+                            putExtra(
+                                LiveForegroundService.EXTRA_TITLE,
+                                call.argument<String>("title"),
+                            )
+                            putExtra(
+                                LiveForegroundService.EXTRA_BODY,
+                                call.argument<String>("body"),
+                            )
+                            putExtra(
+                                LiveForegroundService.EXTRA_END_LABEL,
+                                call.argument<String>("endLabel"),
+                            )
+                            putExtra(
+                                LiveForegroundService.EXTRA_TYPES,
+                                call.argument<String>("types"),
+                            )
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                            startForegroundService(intent)
+                        } else {
+                            startService(intent)
+                        }
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                "stop" -> {
+                    try {
+                        stopService(Intent(this, LiveForegroundService::class.java))
+                        result.success(true)
+                    } catch (_: Exception) {
+                        result.success(false)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
     }
 
     private fun setIcon(alias: String): Boolean {

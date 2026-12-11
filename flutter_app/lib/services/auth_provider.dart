@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'local_store.dart';
 import 'push_notifications.dart';
 
+import '../live/live_controller.dart';
 import '../models/user_model.dart';
 import 'api_service.dart';
 
@@ -149,6 +150,32 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Merges a saved public-profile edit (PATCH /users/me/profile) into
+  /// the in-memory user so every screen shows it at once. The profile
+  /// payload has no email/whatsapp/role, so it can never replace the
+  /// whole user object — only the public fields are copied over.
+  /// [clearCover] = the cover photo was removed.
+  void applyProfileUpdate({
+    String? name,
+    String? avatarData,
+    String? coverData,
+    bool clearCover = false,
+    String? bio,
+    String? about,
+  }) {
+    final current = _user;
+    if (current == null) return;
+    _user = current.copyWith(
+      name: name,
+      avatarData: avatarData,
+      coverData: coverData,
+      clearCover: clearCover,
+      bio: bio,
+      about: about,
+    );
+    notifyListeners();
+  }
+
   void setAdminVerified(bool value) {
     _adminVerified = value;
     notifyListeners();
@@ -162,6 +189,9 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> logout() async {
+    // A live session belongs to the logged-in account: disconnect it
+    // before the session is cleared so it never outlives the login.
+    await LiveController.instance.endLocal();
     // Remove this phone's push token while the JWT is still valid, so
     // the next account on this phone never receives this user's pushes.
     await PushNotifications.instance.unregisterCurrentToken(api);

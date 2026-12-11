@@ -2,11 +2,14 @@ import 'package:flutter/material.dart';
 import '../models/json_num.dart';
 import 'package:provider/provider.dart';
 
+import '../live/admin_live_screen.dart';
+import '../live/live_api.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'admin_ads_screen.dart';
 import 'admin_banners_screen.dart';
+import 'admin_dm_screen.dart';
 import 'admin_feed_screen.dart';
 import 'admin_home_layout_screen.dart';
 import 'admin_referrals_screen.dart';
@@ -35,6 +38,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   Map<String, dynamic>? _stats;
   bool _loading = true;
   int _supportUnread = 0;
+  int _liveWaiting = 0;
 
   @override
   void initState() {
@@ -54,6 +58,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+    // Waiting live-support sessions get a badge on the Live tile.
+    try {
+      final sessions = await LiveApi(api).adminSupportSessions();
+      if (mounted) {
+        setState(
+            () => _liveWaiting = sessions.where((s) => s.isWaiting).length);
+      }
+    } catch (_) {
+      // Live not configured yet: badge stays hidden, panel still works.
     }
     // Unread support messages get a badge on the support tile, so the
     // owner can see new user messages the moment he opens the panel.
@@ -112,17 +126,21 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   mainAxisSpacing: 12,
                   childAspectRatio: 1.35,
                   children: [
-                    _StatTile('মোট ইউজার', '${_num('totalUsers')}',
-                        Icons.group, AppColors.electricBlue),
+                    _StatTile('মোট ইউজার', '${_num('totalUsers')}', Icons.group,
+                        AppColors.electricBlue),
                     _StatTile('নতুন রেজিস্ট্রেশন', '${_num('newUsers')}',
                         Icons.person_add, AppColors.purpleBright),
-                    _StatTile('পেন্ডিং টাস্ক সাবমিশন',
-                        '${_num('pendingSubmissions')}', Icons.pending_actions,
+                    _StatTile(
+                        'পেন্ডিং টাস্ক সাবমিশন',
+                        '${_num('pendingSubmissions')}',
+                        Icons.pending_actions,
                         AppColors.orange),
                     _StatTile('পেন্ডিং উইথড্র', '${_num('pendingWithdrawals')}',
                         Icons.payments, AppColors.pink),
-                    _StatTile('মোট ওয়েলকাম বোনাস',
-                        formatTaka(_num('totalWelcomeBonus')), Icons.celebration,
+                    _StatTile(
+                        'মোট ওয়েলকাম বোনাস',
+                        formatTaka(_num('totalWelcomeBonus')),
+                        Icons.celebration,
                         AppColors.green),
                     _StatTile('মোট রেফারেল', '${_num('totalReferrals')}',
                         Icons.share, AppColors.cyan),
@@ -181,11 +199,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     builder: (_) => const AdminSupportScreen())),
               ),
               _AdminTile(
+                icon: Icons.live_tv_outlined,
+                title: 'Live',
+                badgeCount: _liveWaiting,
+                subtitle: _liveWaiting > 0
+                    ? '$_liveWaiting জন Support-এর জন্য অপেক্ষা করছেন — এখনই যুক্ত হোন'
+                    : 'Live Support, Live Demo, Group Call — সব এক জায়গায়',
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdminLiveScreen())),
+              ),
+              _AdminTile(
                 icon: Icons.dynamic_feed_outlined,
                 title: 'ফিড মডারেশন',
                 subtitle: 'ইউজারদের পোস্ট দেখুন, মুছুন, পোস্ট বন্ধ/চালু করুন',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const AdminFeedScreen())),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdminFeedScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.forum_outlined,
+                title: 'Direct Messages',
+                subtitle: 'ইউজারদের নিজেদের কথোপকথন দেখুন ও প্রয়োজনে মুছুন',
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdminDmScreen())),
               ),
               _AdminTile(
                 icon: Icons.link_outlined,
@@ -219,7 +254,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               _AdminTile(
                 icon: Icons.palette_outlined,
                 title: 'ডিজাইন / থিম',
-                subtitle: '৭টি রেডিমেড ডিজাইন — সিলেক্ট করলেই সবার অ্যাপে বদলে যাবে',
+                subtitle:
+                    '৭টি রেডিমেড ডিজাইন — সিলেক্ট করলেই সবার অ্যাপে বদলে যাবে',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
                     builder: (_) => const AdminThemeScreen())),
               ),
@@ -227,8 +263,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 icon: Icons.apps_outlined,
                 title: 'অ্যাপ আইকন',
                 subtitle: '২২টি আইকন — সিলেক্ট করলেই সবার ফোনে আইকন বদলে যাবে',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const AdminIconScreen())),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdminIconScreen())),
               ),
               _AdminTile(
                 icon: Icons.send_outlined,
@@ -240,9 +276,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               _AdminTile(
                 icon: Icons.ads_click_outlined,
                 title: 'বিজ্ঞাপন (Ads)',
-                subtitle: 'Adsterra কোড/লিংক বসান — ব্যানার, স্পনসরড কার্ড ও বিরতি',
-                onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const AdminAdsScreen())),
+                subtitle:
+                    'Adsterra কোড/লিংক বসান — ব্যানার, স্পনসরড কার্ড ও বিরতি',
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const AdminAdsScreen())),
               ),
             ],
           ),
@@ -316,12 +353,11 @@ class _StatTile extends StatelessWidget {
           IconTile(icon: icon, color: color, size: 40, iconSize: 20),
           const SizedBox(height: 9),
           Text(value,
-              style:
-                  const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
+              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w900),
               overflow: TextOverflow.ellipsis),
           Text(label,
-              style: const TextStyle(
-                  color: AppColors.textMuted, fontSize: 12.5),
+              style:
+                  const TextStyle(color: AppColors.textMuted, fontSize: 12.5),
               overflow: TextOverflow.ellipsis),
         ],
       ),

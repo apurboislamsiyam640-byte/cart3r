@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'l10n/app_strings.dart';
+import 'live/live_controller.dart';
 import 'screens/splash_screen.dart';
 import 'screens/telegram_gate_screen.dart';
 import 'services/api_service.dart';
@@ -36,6 +37,10 @@ class Cart3rApp extends StatelessWidget {
         // watch/apply it (e.g. the Admin Panel theme picker).
         ChangeNotifierProvider<ThemeController>.value(
             value: ThemeController.instance),
+        // App-level live session (support/demo/group/call): survives
+        // navigation, drives the shell pill + reconnect banner.
+        ChangeNotifierProvider<LiveController>.value(
+            value: LiveController.instance),
         ChangeNotifierProvider<AuthProvider>(
           create: (ctx) =>
               AuthProvider(ctx.read<ApiService>())..restoreSession(),

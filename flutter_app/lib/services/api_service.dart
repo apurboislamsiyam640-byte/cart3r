@@ -67,6 +67,10 @@ class ApiException implements Exception {
 ///   POST|DELETE /devices/token       (FCM push token register/remove)
 ///   GET    /link-cards               (active dashboard link cards)
 ///   GET|POST /admin/link-cards       PUT|DELETE /admin/link-cards/:id
+///   Live (LiveKit): /live/status, /live/support/*, /live/demo,
+///   /live/group, /live/call/*, /admin/live/* — see lib/live/live_api.dart
+///   GET /users/:id/profile, PATCH /users/me/profile (public profiles:
+///   cover/bio/about) — see lib/profile/profile_api.dart
 class ApiService {
   ApiService({http.Client? client}) : _client = client ?? _defaultClient();
 
@@ -135,6 +139,9 @@ class ApiService {
         'PUT' => _client
             .put(uri, headers: _headers, body: encoded)
             .timeout(effectiveTimeout),
+        'PATCH' => _client
+            .patch(uri, headers: _headers, body: encoded)
+            .timeout(effectiveTimeout),
         'DELETE' => _client
             .delete(uri, headers: _headers, body: encoded)
             .timeout(effectiveTimeout),
@@ -199,6 +206,40 @@ class ApiService {
     }
   }
 
+  /// Generic JSON-map GET for feature modules that keep their own typed
+  /// wrappers (lib/live/live_api.dart). Tolerates empty/non-map answers
+  /// by returning an empty map instead of throwing a cast error.
+  Future<Map<String, dynamic>> getMap(String path) async {
+    final data = await _request('GET', path);
+    if (data is Map) return data.cast<String, dynamic>();
+    return <String, dynamic>{};
+  }
+
+  /// Generic JSON-map POST; see [getMap].
+  Future<Map<String, dynamic>> postMap(String path,
+      [Map<String, dynamic>? body]) async {
+    final data = await _request('POST', path, body: body);
+    if (data is Map) return data.cast<String, dynamic>();
+    return <String, dynamic>{};
+  }
+
+  /// Generic JSON-map PATCH; see [getMap]. Used by
+  /// lib/profile/profile_api.dart. An explicit null value in [body]
+  /// is sent as JSON null (clearing a field server-side).
+  Future<Map<String, dynamic>> patchMap(String path,
+      [Map<String, dynamic>? body]) async {
+    final data = await _request('PATCH', path, body: body);
+    if (data is Map) return data.cast<String, dynamic>();
+    return <String, dynamic>{};
+  }
+
+  /// Generic JSON-map DELETE; see [getMap]. Used by lib/dm/dm_api.dart.
+  Future<Map<String, dynamic>> deleteMap(String path) async {
+    final data = await _request('DELETE', path);
+    if (data is Map) return data.cast<String, dynamic>();
+    return <String, dynamic>{};
+  }
+
   Future<List<dynamic>> _getList(String path) async {
     final data = await _request('GET', path);
     if (data is List) return data;
@@ -214,14 +255,17 @@ class ApiService {
     required String password,
     String? referralCode,
   }) async {
-    final data = await _postMap('/auth/register', {
-      'name': name,
-      'whatsapp': whatsapp,
-      'email': email,
-      'password': password,
-      if (referralCode != null && referralCode.isNotEmpty)
-        'referralCode': referralCode,
-    }, AppConfig.authTimeout);
+    final data = await _postMap(
+        '/auth/register',
+        {
+          'name': name,
+          'whatsapp': whatsapp,
+          'email': email,
+          'password': password,
+          if (referralCode != null && referralCode.isNotEmpty)
+            'referralCode': referralCode,
+        },
+        AppConfig.authTimeout);
     return (
       token: data['token']?.toString() ?? '',
       user: AppUser.fromJson((data['user'] as Map).cast<String, dynamic>()),
@@ -233,10 +277,13 @@ class ApiService {
     required String identifier,
     required String password,
   }) async {
-    final data = await _postMap('/auth/login', {
-      'identifier': identifier,
-      'password': password,
-    }, AppConfig.authTimeout);
+    final data = await _postMap(
+        '/auth/login',
+        {
+          'identifier': identifier,
+          'password': password,
+        },
+        AppConfig.authTimeout);
     return (
       token: data['token']?.toString() ?? '',
       user: AppUser.fromJson((data['user'] as Map).cast<String, dynamic>()),
@@ -330,9 +377,8 @@ class ApiService {
     // apply it when the server actually sent the key — older server code
     // (before the v1.1.7 deploy) has no app_icon, and a missing key must
     // never reset a locally picked icon back to the default.
-    final rawSettings = (data['settings'] is Map)
-        ? (data['settings'] as Map)
-        : data;
+    final rawSettings =
+        (data['settings'] is Map) ? (data['settings'] as Map) : data;
     if (rawSettings.containsKey('appIcon') ||
         rawSettings.containsKey('app_icon')) {
       await AppIconController.instance.applyFromServer(settings.appIcon);
@@ -343,17 +389,15 @@ class ApiService {
     // older server can never flip anyone's language.
     if (rawSettings.containsKey('appLanguage') ||
         rawSettings.containsKey('app_language')) {
-      await LanguageController.instance
-          ?.applyFromServer(settings.appLanguage);
+      await LanguageController.instance?.applyFromServer(settings.appLanguage);
     }
     return settings;
   }
 
   // --------------------------------------------------------------- tasks
-  Future<List<AppTask>> tasks() async =>
-      (await _getList('/tasks'))
-          .map((e) => AppTask.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<AppTask>> tasks() async => (await _getList('/tasks'))
+      .map((e) => AppTask.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   Future<void> startTask(String taskId) =>
       _request('POST', '/tasks/$taskId/start');
@@ -395,11 +439,10 @@ class ApiService {
           .toList();
 
   // ------------------------------------------------------- notifications
-  Future<List<AppNotification>> notifications() async =>
-      (await _getList('/notifications'))
-          .map((e) =>
-              AppNotification.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<AppNotification>> notifications() async => (await _getList(
+          '/notifications'))
+      .map((e) => AppNotification.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   Future<void> markNotificationRead(String id) =>
       _request('POST', '/notifications/$id/read');
@@ -407,11 +450,10 @@ class ApiService {
   // ------------------------------------------------------------ support
   /// My support conversation with the admin, oldest first (chat order).
   /// Fetching it also marks the admin's replies as read on the server.
-  Future<List<SupportMessage>> supportThread() async =>
-      (await _getList('/support/my'))
-          .map((e) =>
-              SupportMessage.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<SupportMessage>> supportThread() async => (await _getList(
+          '/support/my'))
+      .map((e) => SupportMessage.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   /// Sends one support message — text, a photo ([imageData] base64 JPEG),
   /// or both; returns the stored message (or null when the server did
@@ -474,7 +516,8 @@ class ApiService {
   /// Telegram join gate state for the logged-in user. Fetching this also
   /// makes the server issue the personal bot deep-link code (once).
   Future<TelegramStatus> telegramStatus() async {
-    final data = await _request('GET', '/telegram/status') as Map<String, dynamic>;
+    final data =
+        await _request('GET', '/telegram/status') as Map<String, dynamic>;
     return TelegramStatus.fromJson(data);
   }
 
@@ -493,10 +536,9 @@ class ApiService {
   // ------------------------------------------------------------ banners
   /// Banners for the Home carousel: only the ones visible right now
   /// (active and not expired — the server filters, the app just shows).
-  Future<List<BannerItem>> banners() async =>
-      (await _getList('/banners'))
-          .map((e) => BannerItem.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<BannerItem>> banners() async => (await _getList('/banners'))
+      .map((e) => BannerItem.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   /// Admin: every banner, including expired and hidden ones.
   Future<List<BannerItem>> adminBanners() async =>
@@ -532,7 +574,8 @@ class ApiService {
 
   /// Admin: show/hide a banner without deleting it.
   Future<void> adminSetBannerActive(String id, {required bool isActive}) =>
-      _request('PUT', '/admin/banners/$id/active', body: {'isActive': isActive});
+      _request('PUT', '/admin/banners/$id/active',
+          body: {'isActive': isActive});
 
   // ------------------------------------------------------------ rewards
   /// Claims today's daily bonus. The server decides eligibility and amount.
@@ -555,21 +598,22 @@ class ApiService {
   Future<Map<String, dynamic>> adminStats() async =>
       (await _request('GET', '/admin/stats')) as Map<String, dynamic>;
 
-  Future<List<AppUser>> adminUsers() async =>
-      (await _getList('/admin/users'))
-          .map((e) => AppUser.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<AppUser>> adminUsers() async => (await _getList('/admin/users'))
+      .map((e) => AppUser.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   Future<void> adminSetUserSuspended(String userId, {required bool suspend}) =>
       _request('POST', '/admin/users/$userId/${suspend ? 'ban' : 'restore'}');
 
-  Future<List<Withdrawal>> adminWithdrawals({String status = 'pending'}) async =>
+  Future<List<Withdrawal>> adminWithdrawals(
+          {String status = 'pending'}) async =>
       (await _getList('/admin/withdrawals?status=$status'))
           .map((e) => Withdrawal.fromJson((e as Map).cast<String, dynamic>()))
           .toList();
 
   Future<void> adminDecideWithdrawal(String id, {required bool approve}) =>
-      _request('POST', '/admin/withdrawals/$id/${approve ? 'approve' : 'reject'}');
+      _request(
+          'POST', '/admin/withdrawals/$id/${approve ? 'approve' : 'reject'}');
 
   /// Task submissions awaiting / past admin review, oldest first (serial
   /// order). Rows are raw maps: they mix task fields with the submitter's
@@ -666,7 +710,8 @@ class ApiService {
   /// server never returns the Telegram bot token itself (only
   /// telegram_bot_token_set), so nothing secret reaches the app here.
   Future<Map<String, dynamic>> adminGetSettings() async {
-    final data = await _request('GET', '/admin/settings') as Map<String, dynamic>;
+    final data =
+        await _request('GET', '/admin/settings') as Map<String, dynamic>;
     final inner = data['settings'];
     if (inner is Map) return inner.cast<String, dynamic>();
     return data;
@@ -686,7 +731,8 @@ class ApiService {
   Future<List<FeedPost>> feed({DateTime? before, int limit = 20}) async {
     final query = StringBuffer('/feed?limit=$limit');
     if (before != null) {
-      query.write('&before=${Uri.encodeQueryComponent(before.toUtc().toIso8601String())}');
+      query.write(
+          '&before=${Uri.encodeQueryComponent(before.toUtc().toIso8601String())}');
     }
     return (await _getList(query.toString()))
         .map((e) => FeedPost.fromJson((e as Map).cast<String, dynamic>()))
@@ -760,10 +806,9 @@ class ApiService {
 
   /// Admin: feed moderation list (all live posts, author posting state
   /// included for ban/unban).
-  Future<List<FeedPost>> adminFeed() async =>
-      (await _getList('/admin/feed'))
-          .map((e) => FeedPost.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<FeedPost>> adminFeed() async => (await _getList('/admin/feed'))
+      .map((e) => FeedPost.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   Future<void> adminDeleteFeedPost(String postId) =>
       _request('DELETE', '/admin/feed/$postId');
@@ -778,10 +823,9 @@ class ApiService {
 
   // ---------------------------------------------------------- link cards
   /// Active dashboard link cards in the owner's chosen order.
-  Future<List<LinkCard>> linkCards() async =>
-      (await _getList('/link-cards'))
-          .map((e) => LinkCard.fromJson((e as Map).cast<String, dynamic>()))
-          .toList();
+  Future<List<LinkCard>> linkCards() async => (await _getList('/link-cards'))
+      .map((e) => LinkCard.fromJson((e as Map).cast<String, dynamic>()))
+      .toList();
 
   /// Admin: every link card, including switched-off ones.
   Future<List<LinkCard>> adminLinkCards() async =>

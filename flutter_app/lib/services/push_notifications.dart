@@ -47,29 +47,30 @@ class PushNotifications {
   bool _initializing = false;
   ApiService? _api;
   String? _pendingType;
+  Map<String, dynamic> _pendingData = const {};
 
   /// Set by MainShell while it is mounted. Returns true when it handled
   /// the payload type (feed tab switch, support route, inbox route).
-  bool Function(String type)? navigationHandler;
+  /// [data] is the full FCM data map (e.g. conversationId for
+  /// type=direct_message, callId/video for type=call).
+  bool Function(String type, Map<String, dynamic> data)? navigationHandler;
 
   Future<void> initialize() async {
     if (_initialized || _initializing) return;
     _initializing = true;
     try {
       await Firebase.initializeApp().timeout(const Duration(seconds: 8));
-      FirebaseMessaging.onBackgroundMessage(
-          firebaseMessagingBackgroundHandler);
+      FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
-      const androidInit =
-          AndroidInitializationSettings('@mipmap/ic_launcher');
+      const androidInit = AndroidInitializationSettings('@mipmap/ic_launcher');
       await _localNotifications.initialize(
         const InitializationSettings(android: androidInit),
         onDidReceiveNotificationResponse: (response) {
           _handlePayload(response.payload);
         },
       );
-      final androidPlugin = _localNotifications
-          .resolvePlatformSpecificImplementation<
+      final androidPlugin =
+          _localNotifications.resolvePlatformSpecificImplementation<
               AndroidFlutterLocalNotificationsPlugin>();
       await androidPlugin?.createNotificationChannel(
         const AndroidNotificationChannel(
@@ -82,7 +83,7 @@ class PushNotifications {
 
       FirebaseMessaging.onMessage.listen(_showForegroundMessage);
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
-        _handleType(message.data['type']?.toString());
+        _handleType(message.data['type']?.toString(), Map.of(message.data));
       });
       FirebaseMessaging.instance.onTokenRefresh.listen((token) {
         final api = _api;
@@ -94,7 +95,8 @@ class PushNotifications {
       final initialMessage =
           await FirebaseMessaging.instance.getInitialMessage();
       if (initialMessage != null) {
-        _handleType(initialMessage.data['type']?.toString());
+        _handleType(initialMessage.data['type']?.toString(),
+            Map.of(initialMessage.data));
       }
       _initialized = true;
     } catch (_) {
@@ -148,9 +150,7 @@ class PushNotifications {
             .timeout(const Duration(seconds: 3));
       }
       if (token != null && token.isNotEmpty) {
-        await api
-            .deleteDeviceToken(token)
-            .timeout(const Duration(seconds: 5));
+        await api.deleteDeviceToken(token).timeout(const Duration(seconds: 5));
       }
     } catch (_) {
       // Logout must proceed even if push cleanup cannot reach the server.
@@ -191,35 +191,41 @@ class PushNotifications {
 
   void _handlePayload(String? payload) {
     if (payload == null || payload.isEmpty) {
-      _handleType(null);
+      _handleType(null, const {});
       return;
     }
     try {
       final decoded = jsonDecode(payload);
       if (decoded is Map) {
-        _handleType(decoded['type']?.toString());
+        _handleType(
+            decoded['type']?.toString(), decoded.cast<String, dynamic>());
         return;
       }
     } catch (_) {
       // Older/plain payloads are treated as the type itself.
     }
-    _handleType(payload);
+    _handleType(payload, const {});
   }
 
-  void _handleType(String? type) {
+  void _handleType(String? type, Map<String, dynamic> data) {
     final normalized = (type == null || type.isEmpty) ? 'broadcast' : type;
     final handler = navigationHandler;
-    if (handler != null && handler(normalized)) return;
+    if (handler != null && handler(normalized, data)) return;
     // App may still be restoring the session / passing the Telegram gate.
     // MainShell consumes this once it is mounted.
     _pendingType = normalized;
+    _pendingData = data;
   }
 
-  /// Called by MainShell after it mounts. Returns the pending push type,
-  /// if the app was opened from a notification before the shell existed.
-  String? consumePendingType() {
+  /// Called by MainShell after it mounts. Returns the pending push
+  /// type + data map, if the app was opened from a notification before
+  /// the shell existed.
+  ({String type, Map<String, dynamic> data})? consumePending() {
     final type = _pendingType;
+    if (type == null) return null;
+    final data = _pendingData;
     _pendingType = null;
-    return type;
+    _pendingData = const {};
+    return (type: type, data: data);
   }
 }

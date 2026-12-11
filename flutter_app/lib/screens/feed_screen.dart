@@ -3,17 +3,42 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../dm/dm_actions.dart';
+import '../dm/dm_api.dart';
+import '../dm/dm_list_screen.dart';
 import '../l10n/app_strings.dart';
 import '../models/feed_post.dart';
+import '../profile/public_profile_screen.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/fade_slide_in.dart';
+import '../widgets/feed_post_card.dart';
 import '../widgets/image_picker_helper.dart';
 import '../widgets/relative_time.dart';
 import '../widgets/user_avatar.dart';
 import 'feed_stories.dart';
+
+DmUser _dmUserOf(FeedAuthor author) => DmUser(
+      id: author.id,
+      name: author.name,
+      userNo: author.userNo,
+      avatarData: author.avatarData,
+    );
+
+/// Author name/avatar tap (post or comment) -> that user's full
+/// public profile page (cover, bio, About, Message/call, their posts).
+/// Works for your own posts too: your page shows Edit Profile instead.
+void _openAuthorProfile(BuildContext context, FeedAuthor author) {
+  openPublicProfile(
+    context,
+    userId: author.id,
+    initialName: author.name,
+    initialUserNo: author.userNo,
+    initialAvatarData: author.avatarData,
+  );
+}
 
 /// Community Feed: a separate Facebook-like section where users post
 /// their work opinions / experiences (text and/or one photo), like and
@@ -275,10 +300,21 @@ class _FeedScreenState extends State<FeedScreen> {
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              UserAvatar(
-                  name: user?.name ?? '',
-                  avatarData: user?.avatarData,
-                  radius: 20),
+              InkWell(
+                // Composer avatar -> my own public profile page.
+                onTap: user == null
+                    ? null
+                    : () => openPublicProfile(context,
+                        userId: user.id,
+                        initialName: user.name,
+                        initialUserNo: user.userNo,
+                        initialAvatarData: user.avatarData),
+                borderRadius: BorderRadius.circular(999),
+                child: UserAvatar(
+                    name: user?.name ?? '',
+                    avatarData: user?.avatarData,
+                    radius: 20),
+              ),
               const SizedBox(width: 10),
               Expanded(
                 child: TextField(
@@ -389,6 +425,13 @@ class _FeedScreenState extends State<FeedScreen> {
                     ],
                   ),
                 ),
+                IconButton(
+                  icon:
+                      Icon(Icons.forum_outlined, color: AppColors.electricBlue),
+                  tooltip: lang.t('মেসেজ', 'Messages'),
+                  onPressed: () => Navigator.of(context).push(
+                      MaterialPageRoute(builder: (_) => const DmListScreen())),
+                ),
               ],
             ),
             const SizedBox(height: 14),
@@ -416,12 +459,15 @@ class _FeedScreenState extends State<FeedScreen> {
                 FadeSlideIn(
                   key: ValueKey('feed-post-${post.id}'),
                   delay: Duration(milliseconds: 40 * (index % 10)),
-                  child: _FeedPostCard(
+                  child: FeedPostCard(
                     post: post,
                     isMine: myId != null && post.author.id == myId,
                     onLike: () => _toggleLike(post),
                     onComment: () => _openComments(post),
                     onDelete: () => _deletePost(post),
+                    onAuthorTap: () => _openAuthorProfile(context, post.author),
+                    onMessage: () =>
+                        openDmChat(context, _dmUserOf(post.author)),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -432,144 +478,6 @@ class _FeedScreenState extends State<FeedScreen> {
                   child: Center(child: CircularProgressIndicator()),
                 ),
             ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// One feed post card: author row, text, optional photo, Like/Comment row.
-class _FeedPostCard extends StatelessWidget {
-  final FeedPost post;
-  final bool isMine;
-  final VoidCallback onLike;
-  final VoidCallback onComment;
-  final VoidCallback onDelete;
-
-  const _FeedPostCard({
-    required this.post,
-    required this.isMine,
-    required this.onLike,
-    required this.onComment,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final lang = context.watch<LanguageController>();
-    final bytes = post.imageBytes;
-    return GlassCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              UserAvatar(
-                  name: post.author.name,
-                  avatarData: post.author.avatarData,
-                  radius: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      post.author.name.isNotEmpty
-                          ? post.author.name
-                          : lang.t('ইউজার', 'User'),
-                      style: const TextStyle(fontWeight: FontWeight.w700),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      [
-                        if (post.author.userNo != null)
-                          'User ID: #${post.author.userNo}',
-                        relativeTimeLabel(lang, post.createdAt),
-                      ].join(' • '),
-                      style: const TextStyle(
-                          color: AppColors.textMuted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              if (isMine)
-                IconButton(
-                  icon: const Icon(Icons.delete_outline,
-                      color: AppColors.danger, size: 21),
-                  tooltip: lang.t('পোস্ট মুছুন', 'Delete post'),
-                  onPressed: onDelete,
-                ),
-            ],
-          ),
-          if (post.text.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(post.text,
-                style: const TextStyle(fontSize: 14.5, height: 1.45)),
-          ],
-          if (bytes != null) ...[
-            const SizedBox(height: 10),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(14),
-              child: Image.memory(bytes,
-                  width: double.infinity, fit: BoxFit.cover),
-            ),
-          ],
-          const SizedBox(height: 10),
-          Row(
-            children: [
-              _ActionButton(
-                icon: post.likedByMe ? Icons.favorite : Icons.favorite_border,
-                color: post.likedByMe ? AppColors.pink : AppColors.textMuted,
-                label: '${lang.t('লাইক', 'Like')}'
-                    '${post.likeCount > 0 ? ' (${post.likeCount})' : ''}',
-                onTap: onLike,
-              ),
-              const SizedBox(width: 18),
-              _ActionButton(
-                icon: Icons.mode_comment_outlined,
-                color: AppColors.textMuted,
-                label: '${lang.t('কমেন্ট', 'Comment')}'
-                    '${post.commentCount > 0 ? ' (${post.commentCount})' : ''}',
-                onTap: onComment,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final Color color;
-  final String label;
-  final VoidCallback onTap;
-
-  const _ActionButton({
-    required this.icon,
-    required this.color,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(10),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 20, color: color),
-            const SizedBox(width: 6),
-            Text(label,
-                style: TextStyle(
-                    color: color, fontSize: 13, fontWeight: FontWeight.w600)),
           ],
         ),
       ),
@@ -741,10 +649,16 @@ class _FeedCommentsScreenState extends State<FeedCommentsScreen> {
                                       crossAxisAlignment:
                                           CrossAxisAlignment.start,
                                       children: [
-                                        UserAvatar(
-                                            name: c.author.name,
-                                            avatarData: c.author.avatarData,
-                                            radius: 17),
+                                        InkWell(
+                                          onTap: () => _openAuthorProfile(
+                                              context, c.author),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
+                                          child: UserAvatar(
+                                              name: c.author.name,
+                                              avatarData: c.author.avatarData,
+                                              radius: 17),
+                                        ),
                                         const SizedBox(width: 10),
                                         Expanded(
                                           child: GlassCard(
@@ -756,17 +670,27 @@ class _FeedCommentsScreenState extends State<FeedCommentsScreen> {
                                                 Row(
                                                   children: [
                                                     Expanded(
-                                                      child: Text(
-                                                        c.author.name.isNotEmpty
-                                                            ? c.author.name
-                                                            : lang.t('ইউজার',
-                                                                'User'),
-                                                        style: const TextStyle(
-                                                            fontWeight:
-                                                                FontWeight.w700,
-                                                            fontSize: 13.5),
-                                                        overflow: TextOverflow
-                                                            .ellipsis,
+                                                      child: InkWell(
+                                                        onTap: () =>
+                                                            _openAuthorProfile(
+                                                                context,
+                                                                c.author),
+                                                        child: Text(
+                                                          c.author.name
+                                                                  .isNotEmpty
+                                                              ? c.author.name
+                                                              : lang.t('ইউজার',
+                                                                  'User'),
+                                                          style:
+                                                              const TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700,
+                                                                  fontSize:
+                                                                      13.5),
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                        ),
                                                       ),
                                                     ),
                                                     Text(

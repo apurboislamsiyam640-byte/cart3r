@@ -205,6 +205,21 @@ async function sendToToken(account, token, message) {
   return false;
 }
 
+// Error description including the underlying cause (e.g. undici
+// "fetch failed" hides ECONNRESET/DNS/TLS detail in err.cause).
+// Never includes tokens or secrets.
+function describeError(err) {
+  if (!err) return 'unknown error';
+  let text = err.message ? String(err.message) : String(err);
+  const cause = err.cause;
+  if (cause) {
+    const code = cause.code ? String(cause.code) : '';
+    const msg = cause.message ? String(cause.message) : String(cause);
+    text += ` (cause: ${code ? code + ' ' : ''}${msg})`;
+  }
+  return text;
+}
+
 async function sendToTokens(tokens, message) {
   const account = serviceAccount();
   if (!account) {
@@ -224,7 +239,7 @@ async function sendToTokens(tokens, message) {
       try {
         await sendToToken(account, token, message);
       } catch (err) {
-        console.error(`[push] FCM send error: ${err && err.message ? err.message : 'unknown error'}`);
+        console.error(`[push] FCM send error: ${describeError(err)}`);
       }
     }));
   }
@@ -244,7 +259,7 @@ async function sendPushToUsers(userIds, message) {
     );
     await sendToTokens(rows.map((row) => row.token), message || {});
   } catch (err) {
-    console.error(`[push] sendPushToUsers failed: ${err && err.message ? err.message : 'unknown error'}`);
+    console.error(`[push] sendPushToUsers failed: ${describeError(err)}`);
   }
 }
 
@@ -264,7 +279,7 @@ async function sendPushToAll(message) {
       : await pool.query('SELECT token FROM device_tokens');
     await sendToTokens(rows.map((row) => row.token), msg);
   } catch (err) {
-    console.error(`[push] sendPushToAll failed: ${err && err.message ? err.message : 'unknown error'}`);
+    console.error(`[push] sendPushToAll failed: ${describeError(err)}`);
   }
 }
 
