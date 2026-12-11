@@ -72,16 +72,30 @@ class ApiException implements Exception {
 ///   GET /users/:id/profile, PATCH /users/me/profile (public profiles:
 ///   cover/bio/about) — see lib/profile/profile_api.dart
 class ApiService {
-  ApiService({http.Client? client}) : _client = client ?? _defaultClient();
+  ApiService({http.Client? client}) : _injectedClient = client;
 
-  final http.Client _client;
+  /// Test/override client. When set it is tried first, with the plain
+  /// dart:io client as its transport fallback.
+  final http.Client? _injectedClient;
 
-  /// The ONE Cronet engine shared by every default [ApiService] client for
-  /// the whole app lifetime. Built lazily on first use and never closed —
-  /// building an engine per request or per instance would be far too heavy.
+  /// The ONE Cronet engine shared app-wide for the whole app lifetime.
+  /// Built lazily on first use and never closed — building an engine per
+  /// request or per instance would be far too heavy.
   static CronetEngine? _sharedEngine;
+  static http.Client? _cronetClient;
+  static http.Client? _plainClient;
 
-  /// Default HTTP transport.
+  /// Which transport currently works on this phone/carrier. Cronet is the
+  /// default; when a request fails at transport level on Cronet but the
+  /// SAME request succeeds over plain dart:io, this flips so later
+  /// requests go straight to dart:io (and flips back the same way if
+  /// dart:io later fails while Cronet succeeds). Static so every
+  /// [ApiService] instance (provider, warm-up, feature modules) shares
+  /// the lesson instead of re-learning it per instance.
+  static bool _preferPlain = false;
+
+  /// Cronet transport, or null when unavailable (non-Android, or Cronet
+  /// setup failure e.g. a device without Google Play Services).
   ///
   /// On Android this uses Cronet — the network engine inside Chrome —
   /// instead of the dart:io socket stack. Verified on the owner's phone
@@ -92,23 +106,96 @@ class ApiService {
   /// trouble. Cronet brings Happy Eyeballs, mature loss recovery and
   /// HTTP/3 support, which is exactly what that carrier path needs.
   ///
-  /// Any Cronet setup failure (e.g. a device without Google Play Services)
-  /// falls back to the plain dart:io client, as do non-Android platforms.
-  static http.Client _defaultClient() {
-    if (Platform.isAndroid) {
+  /// But neither transport is trusted alone anymore: in v1.3.0 the Cronet
+  /// path stopped reaching the server at all on the owner's phone
+  /// (possibly a native-library interaction after flutter_webrtc was
+  /// added), while the server and the same login worked from elsewhere.
+  /// So every request tries the preferred transport first and, on a
+  /// transport-level failure only, retries once on the other one — see
+  /// [_sendWithFallback]. The app must survive either transport failing.
+  static http.Client? _cronet() {
+    if (!Platform.isAndroid) return null;
+    if (_cronetClient != null) return _cronetClient;
+    try {
+      final engine = _sharedEngine ??= CronetEngine.build(
+        cacheMode: CacheMode.memory,
+        cacheMaxSize: 2 * 1024 * 1024,
+      );
+      // closeEngine stays false: the engine is shared app-wide and must
+      // outlive any single client.
+      return _cronetClient = CronetClient.fromCronetEngine(engine);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Plain dart:io transport, shared app-wide.
+  static http.Client _plain() => _plainClient ??= http.Client();
+
+  /// Transports to try for one request, preferred first. A single entry
+  /// when only one transport exists (non-Android / no Cronet).
+  List<http.Client> _transports() {
+    final injected = _injectedClient;
+    if (injected != null) return [injected, _plain()];
+    final cronet = _cronet();
+    if (cronet == null) return [_plain()];
+    return _preferPlain ? [_plain(), cronet] : [cronet, _plain()];
+  }
+
+  Future<http.Response> _sendOnce(
+    http.Client client,
+    String method,
+    Uri uri,
+    String? encoded,
+    Duration timeout,
+  ) {
+    return switch (method) {
+      'POST' => client
+          .post(uri, headers: _headers, body: encoded)
+          .timeout(timeout),
+      'PUT' =>
+        client.put(uri, headers: _headers, body: encoded).timeout(timeout),
+      'PATCH' => client
+          .patch(uri, headers: _headers, body: encoded)
+          .timeout(timeout),
+      'DELETE' => client
+          .delete(uri, headers: _headers, body: encoded)
+          .timeout(timeout),
+      _ => client.get(uri, headers: _headers).timeout(timeout),
+    };
+  }
+
+  /// Sends one request with dual-transport resilience: try the preferred
+  /// transport; if it throws (connection failure, timeout,
+  /// ClientException — no HTTP response was received), retry the SAME
+  /// request once on the alternate transport. Any HTTP response, whatever
+  /// its status code, is returned as-is and NEVER retried. When the
+  /// alternate succeeds it becomes the sticky preference for later
+  /// requests. Throws only when every transport failed, which callers
+  /// surface as a transport-level [ApiException] (null statusCode).
+  Future<http.Response> _sendWithFallback(
+    String method,
+    Uri uri, {
+    String? encoded,
+    required Duration timeout,
+  }) async {
+    final transports = _transports();
+    Object? lastError;
+    for (var i = 0; i < transports.length; i++) {
       try {
-        final engine = _sharedEngine ??= CronetEngine.build(
-          cacheMode: CacheMode.memory,
-          cacheMaxSize: 2 * 1024 * 1024,
-        );
-        // closeEngine stays false: the engine is shared app-wide and must
-        // outlive any single client.
-        return CronetClient.fromCronetEngine(engine);
-      } catch (_) {
-        // Fall through to the plain client below.
+        final res =
+            await _sendOnce(transports[i], method, uri, encoded, timeout);
+        if (i > 0 && _injectedClient == null && transports.length > 1) {
+          // The alternate transport just proved itself on this phone:
+          // prefer it from now on (until it fails and the other succeeds).
+          _preferPlain = !_preferPlain;
+        }
+        return res;
+      } catch (e) {
+        lastError = e;
       }
     }
-    return http.Client();
+    throw lastError ?? StateError('No HTTP transport available');
   }
 
   /// JWT access token, injected by AuthProvider after login / restore.
@@ -130,23 +217,14 @@ class ApiService {
     final effectiveTimeout = timeout ?? AppConfig.requestTimeout;
     final http.Response res;
     try {
-      final uri = _uri(path);
-      final encoded = body == null ? null : jsonEncode(body);
-      res = await switch (method) {
-        'POST' => _client
-            .post(uri, headers: _headers, body: encoded)
-            .timeout(effectiveTimeout),
-        'PUT' => _client
-            .put(uri, headers: _headers, body: encoded)
-            .timeout(effectiveTimeout),
-        'PATCH' => _client
-            .patch(uri, headers: _headers, body: encoded)
-            .timeout(effectiveTimeout),
-        'DELETE' => _client
-            .delete(uri, headers: _headers, body: encoded)
-            .timeout(effectiveTimeout),
-        _ => _client.get(uri, headers: _headers).timeout(effectiveTimeout),
-      };
+      // Dual-transport: a transport-level failure (no HTTP response)
+      // retries once on the alternate stack; see _sendWithFallback.
+      res = await _sendWithFallback(
+        method,
+        _uri(path),
+        encoded: body == null ? null : jsonEncode(body),
+        timeout: effectiveTimeout,
+      );
     } catch (_) {
       throw const ApiException(
           'সার্ভারের সঙ্গে যোগাযোগ করা যাচ্ছে না। ইন্টারনেট চেক করে আবার চেষ্টা করুন।');
@@ -198,9 +276,14 @@ class ApiService {
       var base = AppConfig.apiBaseUrl;
       if (base.endsWith('/')) base = base.substring(0, base.length - 1);
       if (base.endsWith('/api')) base = base.substring(0, base.length - 4);
-      await _client
-          .get(Uri.parse('$base/health'))
-          .timeout(const Duration(seconds: 10));
+      // Same dual-transport path as real requests, so a broken preferred
+      // transport is detected (and the sticky preference flipped) by this
+      // ping instead of by the user's first login attempt.
+      await _sendWithFallback(
+        'GET',
+        Uri.parse('$base/health'),
+        timeout: const Duration(seconds: 10),
+      );
     } catch (_) {
       // Waking the server is best-effort only.
     }
