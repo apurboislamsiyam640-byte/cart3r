@@ -16,6 +16,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_banner.dart';
+import '../widgets/activation_section.dart';
 import '../widgets/banner_carousel.dart';
 import '../widgets/coming_soon_card.dart';
 import '../widgets/common_widgets.dart';
@@ -841,6 +842,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 AdBannerWidget(code: _settings.ads.bannerFor('home')),
               ],
             ],
+            const SizedBox(height: 14),
+            const ActivationSection(),
           ],
         ),
       ),
