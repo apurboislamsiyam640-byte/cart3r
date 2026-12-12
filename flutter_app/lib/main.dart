@@ -9,7 +9,7 @@ import 'services/api_service.dart';
 import 'services/auth_provider.dart';
 import 'services/push_notifications.dart';
 import 'theme/app_theme.dart';
-
+import 'activation_sectio.dart';
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   // Push is best-effort: initialize() swallows Firebase/Play Services
@@ -56,7 +56,7 @@ class Cart3rApp extends StatelessWidget {
           title: 'Data entry Homework',
           debugShowCheckedModeBanner: false,
           theme: AppTheme.dark,
-          home: const _Root(),
+          home: const _`ActivationSection,
         ),
       ),
     );
