@@ -1,7 +1,7 @@
 name: cart3r
 description: CART3R — Data Entry & Earning Application (Flutter client).
 publish_to: "none"
-version: 1.3.1+14
+version: 1.3.2+15
 
 environment:
   sdk: ">=3.3.0 <4.0.0"
