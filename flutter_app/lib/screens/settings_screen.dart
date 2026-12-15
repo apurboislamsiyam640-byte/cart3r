@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/sms_active_section.dart';
 import '../admin/admin_panel_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
@@ -111,6 +112,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
+            const SizedBox(height: 16),
+            const SmsActiveSection(),
             const SizedBox(height: 16),
             _tile(
               context,
