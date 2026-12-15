@@ -49,12 +49,9 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
 
   bool get _canActivate =>
       !_isActive &&
-      !_verifying &&
       !_saving &&
-      _botUsername != null &&
-      _testConfirmed &&
-      _verifiedToken == _tokenController.text.trim() &&
-      _verifiedChatId == _chatIdController.text.trim();
+      _tokenController.text.trim().isNotEmpty &&
+      _chatIdController.text.trim().isNotEmpty;
 
   @override
   void initState() {
@@ -254,28 +251,60 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
   }
 
   Future<void> _activate() async {
-    if (!_canActivate) {
-      _showMessage('Verify, check photo and username, then tap Test SMS');
+    final token = _tokenController.text.trim();
+    final chatId = _chatIdController.text.trim();
+    if (token.isEmpty || chatId.isEmpty) {
+      _showMessage('Enter Bot Token and Chat ID');
       return;
     }
     setState(() => _saving = true);
     try {
-      await _storage.write(key: _tokenKey, value: _verifiedToken);
-      await _storage.write(key: _chatIdKey, value: _verifiedChatId);
-      await _storage.write(key: _usernameKey, value: _botUsername);
+      final meResponse = await http
+          .get(Uri.parse('https://api.telegram.org/bot$token/getMe'))
+          .timeout(const Duration(seconds: 20));
+      final me = jsonDecode(meResponse.body) as Map<String, dynamic>;
+      if (meResponse.statusCode != 200 || me['ok'] != true) {
+        throw Exception('Invalid Bot Token');
+      }
+      final username =
+          (me['result'] as Map<String, dynamic>?)?['username']?.toString() ??
+              '';
+      if (username.isEmpty) throw Exception('Bot username not found');
+      final sendResponse = await http
+          .post(
+            Uri.parse('https://api.telegram.org/bot$token/sendMessage'),
+            body: {
+              'chat_id': chatId,
+              'text':
+                  'CART3R Alert test: this message reached your own Telegram bot (@$username).',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      final sent = jsonDecode(sendResponse.body) as Map<String, dynamic>;
+      if (sendResponse.statusCode != 200 || sent['ok'] != true) {
+        throw Exception('Invalid Chat ID');
+      }
+      await _storage.write(key: _tokenKey, value: token);
+      await _storage.write(key: _chatIdKey, value: chatId);
+      await _storage.write(key: _usernameKey, value: username);
       await _storage.write(key: _activeKey, value: 'true');
       await _storage.write(key: _onKey, value: 'true');
       if (!mounted) return;
       setState(() {
+        _botUsername = username;
+        _verifiedToken = token;
+        _verifiedChatId = chatId;
+        _testConfirmed = true;
         _isActive = true;
         _isOn = true;
         _saving = false;
       });
-      _showMessage('SMS Active saved');
-    } catch (_) {
+      _loadBotPhoto(token);
+      _showMessage('Active. Check the test message in your bot.');
+    } catch (e) {
       if (!mounted) return;
       setState(() => _saving = false);
-      _showMessage('Could not save. Please try again.');
+      _showMessage(e.toString().replaceFirst('Exception: ', ''));
     }
   }
 
@@ -398,12 +427,6 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              'Create your own bot with @BotFather. Never use a Bot Token or Chat ID given by anyone else, including an admin. Check the bot photo and username after Verify, confirm the Test SMS in your own bot, and activate only if it is your own bot. CART3R task, balance, withdrawal and announcement alerts will be sent to your own bot.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, height: 1.45),
-            ),
             const SizedBox(height: 18),
             _label('Bot Token'),
             TextField(
@@ -451,7 +474,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
               Text(
                 _isActive
                     ? (_isOn ? 'Active' : 'Saved · OFF')
-                    : 'Check the bot photo and username carefully.\nActivate only if this is your own bot.',
+                    : 'Active',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: AppColors.textMuted,
@@ -460,109 +483,41 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
               ),
             ],
             const SizedBox(height: 18),
-            Row(
-              children: [
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: OutlinedButton(
-                      onPressed: (_isActive || _verifying) ? null : _verify,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.purpleBright,
-                        side: BorderSide(color: AppColors.purple),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                      ),
-                      child: _verifying
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Text(
-                              'Verify',
-                              style: TextStyle(fontWeight: FontWeight.w900),
-                            ),
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: SizedBox(
-                    height: 52,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: (_canActivate || _isActive)
-                            ? AppColors.primaryGradient
-                            : null,
-                        color: (_canActivate || _isActive)
-                            ? null
-                            : Colors.white.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(15),
-                      ),
-                      child: ElevatedButton(
-                        onPressed: _canActivate ? _activate : null,
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.transparent,
-                          shadowColor: Colors.transparent,
-                          disabledBackgroundColor: Colors.transparent,
-                          foregroundColor: Colors.white,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(15),
-                          ),
-                        ),
-                        child: _saving
-                            ? const SizedBox(
-                                width: 20,
-                                height: 20,
-                                child:
-                                    CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : Text(
-                                _isActive ? 'Active ✓' : 'Active',
-                                style: const TextStyle(
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
             SizedBox(
               height: 52,
-              child: OutlinedButton.icon(
-                onPressed: (_botUsername == null || _testing) ? null : _sendTest,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: AppColors.green,
-                  side: const BorderSide(color: AppColors.green),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(15),
-                  ),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: (_canActivate || _isActive)
+                      ? AppColors.primaryGradient
+                      : null,
+                  color: (_canActivate || _isActive)
+                      ? null
+                      : Colors.white.withOpacity(0.12),
+                  borderRadius: BorderRadius.circular(15),
                 ),
-                icon: _testing
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : Icon(_testConfirmed
-                        ? Icons.check_circle_outline
-                        : Icons.send_outlined),
-                label: Text(
-                  _testConfirmed ? 'Test SMS Sent ✓' : 'Test SMS',
-                  style: const TextStyle(fontWeight: FontWeight.w900),
+                child: ElevatedButton(
+                  onPressed: _canActivate ? _activate : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.transparent,
+                    shadowColor: Colors.transparent,
+                    disabledBackgroundColor: Colors.transparent,
+                    foregroundColor: Colors.white,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(15),
+                    ),
+                  ),
+                  child: _saving
+                      ? const SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : Text(
+                          _isActive ? 'Active ✓' : 'Active',
+                          style: const TextStyle(fontWeight: FontWeight.w900),
+                        ),
                 ),
               ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Tap Test SMS and confirm the test message arrives in your own Telegram bot before tapping Active.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, height: 1.45),
             ),
             if (_isActive)
               Row(
