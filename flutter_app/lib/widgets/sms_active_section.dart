@@ -38,6 +38,8 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
   bool _loading = true;
   bool _verifying = false;
   bool _saving = false;
+  bool _testing = false;
+  bool _testConfirmed = false;
   bool _isActive = false;
   bool _isOn = true;
   String? _botUsername;
@@ -50,6 +52,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
       !_verifying &&
       !_saving &&
       _botUsername != null &&
+      _testConfirmed &&
       _verifiedToken == _tokenController.text.trim() &&
       _verifiedChatId == _chatIdController.text.trim();
 
@@ -74,7 +77,14 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
   }
 
   void _onInputChanged() {
-    if (!_isActive && mounted) setState(() {});
+    if (!_isActive && mounted) {
+      setState(() {
+        if (_verifiedToken != _tokenController.text.trim() ||
+            _verifiedChatId != _chatIdController.text.trim()) {
+          _testConfirmed = false;
+        }
+      });
+    }
   }
 
   Future<void> _loadSaved() async {
@@ -94,6 +104,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
         if (_isActive) {
           _verifiedToken = _tokenController.text.trim();
           _verifiedChatId = _chatIdController.text.trim();
+          _testConfirmed = true;
         }
         _loading = false;
       });
@@ -188,6 +199,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
         _botUsername = username;
         _verifiedToken = token;
         _verifiedChatId = chatId;
+        _testConfirmed = false;
         _verifying = false;
       });
       _loadBotPhoto(token);
@@ -204,9 +216,46 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
     }
   }
 
+
+  Future<void> _sendTest() async {
+    final token = _verifiedToken ?? _tokenController.text.trim();
+    final chatId = _verifiedChatId ?? _chatIdController.text.trim();
+    if (_botUsername == null || token.isEmpty || chatId.isEmpty) {
+      _showMessage('Tap Verify first and check the bot photo and username');
+      return;
+    }
+    setState(() => _testing = true);
+    try {
+      final response = await http
+          .post(
+            Uri.parse('https://api.telegram.org/bot$token/sendMessage'),
+            body: {
+              'chat_id': chatId,
+              'text':
+                  'CART3R SMS Active test: this message reached your own Telegram bot (@$_botUsername). If you received it here, your bot is correct.',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+      final sent = jsonDecode(response.body) as Map<String, dynamic>;
+      if (response.statusCode != 200 || sent['ok'] != true) {
+        throw Exception('Test failed. Check Bot Token and Chat ID.');
+      }
+      if (!mounted) return;
+      setState(() {
+        _testing = false;
+        _testConfirmed = true;
+      });
+      _showMessage('Test sent. Check your Telegram bot, then tap Active.');
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _testing = false);
+      _showMessage(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   Future<void> _activate() async {
     if (!_canActivate) {
-      _showMessage('Tap Verify first and check the bot username');
+      _showMessage('Verify, check photo and username, then tap Test SMS');
       return;
     }
     setState(() => _saving = true);
@@ -259,6 +308,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
       _verifiedToken = null;
       _verifiedChatId = null;
       _botPhotoUrl = null;
+      _testConfirmed = false;
     });
   }
 
@@ -480,6 +530,39 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
                   ),
                 ),
               ],
+            ),
+            const SizedBox(height: 10),
+            SizedBox(
+              height: 52,
+              child: OutlinedButton.icon(
+                onPressed: (_botUsername == null || _testing) ? null : _sendTest,
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: AppColors.green,
+                  side: const BorderSide(color: AppColors.green),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(15),
+                  ),
+                ),
+                icon: _testing
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(_testConfirmed
+                        ? Icons.check_circle_outline
+                        : Icons.send_outlined),
+                label: Text(
+                  _testConfirmed ? 'Test SMS Sent ✓' : 'Test SMS',
+                  style: const TextStyle(fontWeight: FontWeight.w900),
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Tap Test SMS and confirm the test message arrives in your own Telegram bot before tapping Active.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, height: 1.45),
             ),
             if (_isActive)
               Row(
