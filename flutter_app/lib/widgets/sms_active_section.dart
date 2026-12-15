@@ -305,6 +305,12 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
               textAlign: TextAlign.center,
               style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
             ),
+            const SizedBox(height: 8),
+            const Text(
+              'Create your own bot with @BotFather. Never use a Bot Token or Chat ID given by anyone else, including an admin. Check the bot username after Verify, and activate only if it is your own bot.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, height: 1.45),
+            ),
             const SizedBox(height: 18),
             _label('Bot Token'),
             TextField(
