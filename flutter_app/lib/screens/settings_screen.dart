@@ -441,7 +441,8 @@ const String _privacyBn =
 
 • আপনার ব্যালেন্স, টাস্ক ও উইথড্রর তথ্য আমাদের সার্ভারে নিরাপদে সংরক্ষিত থাকে।
 • আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না।
-• অ্যাপ কোনো SMS পড়ে না এবং লোকেশন ট্র্যাক করে না।
+• SMS Active সেকশনে আপনি নিজের Telegram Bot Token ও Chat ID বসালে তা শুধু আপনার ফোনের সুরক্ষিত স্টোরেজে থাকে; CART3R সার্ভারে পাঠানো হয় না। Verify চাপলে আপনার নিজের বটে একটি টেস্ট মেসেজ যায়। Settings থেকে Remove করলেই এই তথ্য ফোন থেকে মুছে যাবে।
+• এই সংস্করণে অ্যাপ আপনার SMS পড়ে না বা ফরোয়ার্ড করে না, এবং লোকেশন ট্র্যাক করে না।
 • কোনো তথ্য মুছতে চাইলে WhatsApp-এ যোগাযোগ করুন।''';
 
 const String _privacyEn =
@@ -449,7 +450,8 @@ const String _privacyEn =
 
 • Your balance, task and withdrawal records are stored securely on our server.
 • We never sell your information to third parties.
-• The app does not read SMS and does not track your location.
+• In the SMS Active section, the Telegram Bot Token and Chat ID you enter are stored only in secure storage on your phone; they are not sent to the CART3R server. Tapping Verify sends a test message to your own bot. Tapping Remove in Settings deletes this information from your phone.
+• This version of the app does not read or forward your SMS, and does not track your location.
 • To request deletion of your data, contact us on WhatsApp.''';
 
 const String _termsBn = '''Data entry Homework ব্যবহারের শর্তাবলী:

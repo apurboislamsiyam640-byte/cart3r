@@ -156,8 +156,8 @@ class _PermissionManagerScreenState extends State<PermissionManagerScreen> {
                   Expanded(
                     child: Text(
                       lang.t(
-                          'নিরাপত্তা প্রতিশ্রুতি: এই অ্যাপ আপনার SMS পড়ে না, সংগ্রহ করে না এবং কোথাও পাঠায় না। এই অ্যাপে কোনো গোপন ব্যাকগ্রাউন্ড মনিটরিং, Accessibility Service বা Device Admin পারমিশন নেই।',
-                          'Our security commitment: this app does not read, collect or send your SMS anywhere. It contains no hidden background monitoring, Accessibility Service or Device Admin permission.'),
+                          'নিরাপত্তা প্রতিশ্রুতি: এই সংস্করণে অ্যাপ আপনার SMS পড়ে না, সংগ্রহ করে না বা ফরোয়ার্ড করে না। SMS Active-এ বসানো Bot Token ও Chat ID শুধু আপনার ফোনেই থাকে, CART3R সার্ভারে যায় না। এই অ্যাপে কোনো গোপন ব্যাকগ্রাউন্ড মনিটরিং, Accessibility Service বা Device Admin পারমিশন নেই।',
+                          'Our security commitment: this version does not read, collect or forward your SMS. The Bot Token and Chat ID entered in SMS Active stay only on your phone and are not sent to the CART3R server. It contains no hidden background monitoring, Accessibility Service or Device Admin permission.'),
                       style: const TextStyle(height: 1.5),
                     ),
                   ),
