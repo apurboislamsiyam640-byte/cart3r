@@ -7,6 +7,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/sms_active_section.dart';
 import '../admin/admin_panel_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
@@ -111,6 +112,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ],
                 ),
               ),
+            const SizedBox(height: 16),
+            const SmsActiveSection(),
             const SizedBox(height: 16),
             _tile(
               context,
@@ -219,11 +222,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               context,
               icon: Icons.system_update_outlined,
               title: lang.t('অ্যাপ আপডেট', 'App Update'),
-              subtitle: lang.t('সংস্করণ 1.0.0', 'Version 1.0.0'),
+              subtitle: lang.t('সংস্করণ 1.3.3', 'Version 1.3.3'),
               onTap: () => showMessage(
                   context,
-                  lang.t('আপনি সর্বশেষ সংস্করণে আছেন (1.0.0)।',
-                      'You are on the latest version (1.0.0).')),
+                  lang.t('আপনি সর্বশেষ সংস্করণে আছেন (1.3.3)।',
+                      'You are on the latest version (1.3.3).')),
             ),
             const SizedBox(height: 10),
             // -------- Help & About --------
