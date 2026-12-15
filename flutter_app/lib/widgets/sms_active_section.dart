@@ -43,6 +43,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
   String? _botUsername;
   String? _verifiedToken;
   String? _verifiedChatId;
+  String? _botPhotoUrl;
 
   bool get _canActivate =>
       !_isActive &&
@@ -96,6 +97,9 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
         }
         _loading = false;
       });
+      if (_isActive && (token ?? '').isNotEmpty) {
+        _loadBotPhoto(token!.trim());
+      }
     } catch (_) {
       if (mounted) setState(() => _loading = false);
     }
@@ -105,6 +109,42 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(message)),
     );
+  }
+
+
+  Future<void> _loadBotPhoto(String token) async {
+    try {
+      final meResponse = await http
+          .get(Uri.parse('https://api.telegram.org/bot$token/getMe'))
+          .timeout(const Duration(seconds: 20));
+      final me = jsonDecode(meResponse.body) as Map<String, dynamic>;
+      final botId = (me['result'] as Map<String, dynamic>?)?['id'];
+      if (botId == null) return;
+      final photosResponse = await http
+          .get(Uri.parse(
+              'https://api.telegram.org/bot$token/getUserProfilePhotos?user_id=$botId&limit=1'))
+          .timeout(const Duration(seconds: 20));
+      final photos = jsonDecode(photosResponse.body) as Map<String, dynamic>;
+      final photoList =
+          (photos['result'] as Map<String, dynamic>?)?['photos'] as List?;
+      if (photoList == null || photoList.isEmpty) return;
+      final sizes = photoList.first as List;
+      if (sizes.isEmpty) return;
+      final fileId = (sizes.last as Map<String, dynamic>)['file_id'];
+      final fileResponse = await http
+          .get(Uri.parse(
+              'https://api.telegram.org/bot$token/getFile?file_id=$fileId'))
+          .timeout(const Duration(seconds: 20));
+      final file = jsonDecode(fileResponse.body) as Map<String, dynamic>;
+      final filePath =
+          (file['result'] as Map<String, dynamic>?)?['file_path']?.toString();
+      if (filePath == null || filePath.isEmpty || !mounted) return;
+      setState(() {
+        _botPhotoUrl = 'https://api.telegram.org/file/bot$token/$filePath';
+      });
+    } catch (_) {
+      // Photo is only a visual check; username verification still works.
+    }
   }
 
   Future<void> _verify() async {
@@ -150,12 +190,14 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
         _verifiedChatId = chatId;
         _verifying = false;
       });
+      _loadBotPhoto(token);
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _botUsername = null;
         _verifiedToken = null;
         _verifiedChatId = null;
+        _botPhotoUrl = null;
         _verifying = false;
       });
       _showMessage(e.toString().replaceFirst('Exception: ', ''));
@@ -216,6 +258,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
       _botUsername = null;
       _verifiedToken = null;
       _verifiedChatId = null;
+      _botPhotoUrl = null;
     });
   }
 
@@ -331,6 +374,20 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
             ),
             if (_botUsername != null) ...[
               const SizedBox(height: 16),
+              Center(
+                child: CircleAvatar(
+                  radius: 36,
+                  backgroundColor: AppColors.purple,
+                  backgroundImage: _botPhotoUrl == null
+                      ? null
+                      : NetworkImage(_botPhotoUrl!),
+                  child: _botPhotoUrl == null
+                      ? const Icon(Icons.smart_toy_outlined,
+                          color: Colors.white, size: 34)
+                      : null,
+                ),
+              ),
+              const SizedBox(height: 10),
               Text(
                 '@$_botUsername',
                 textAlign: TextAlign.center,
@@ -344,7 +401,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
               Text(
                 _isActive
                     ? (_isOn ? 'Active' : 'Saved · OFF')
-                    : 'Bot found. If this is correct, tap Active.',
+                    : 'Check the bot photo and username carefully.\nActivate only if this is your own bot.',
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   color: AppColors.textMuted,
