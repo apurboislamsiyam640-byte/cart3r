@@ -400,7 +400,7 @@ class _SmsActiveSectionState extends State<SmsActiveSection>
             ),
             const SizedBox(height: 8),
             const Text(
-              'Create your own bot with @BotFather. Never use a Bot Token or Chat ID given by anyone else, including an admin. Check the bot username after Verify, and activate only if it is your own bot.',
+              'Create your own bot with @BotFather. Never use a Bot Token or Chat ID given by anyone else, including an admin. Check the bot photo and username after Verify, confirm the Test SMS in your own bot, and activate only if it is your own bot. CART3R task, balance, withdrawal and announcement alerts will be sent to your own bot.',
               textAlign: TextAlign.center,
               style: TextStyle(color: AppColors.textMuted, fontSize: 12.5, height: 1.45),
             ),
