@@ -441,8 +441,9 @@ const String _privacyBn =
 
 • আপনার ব্যালেন্স, টাস্ক ও উইথড্রর তথ্য আমাদের সার্ভারে নিরাপদে সংরক্ষিত থাকে।
 • আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না।
-• SMS Active সেকশনে আপনি নিজের Telegram Bot Token ও Chat ID বসালে তা শুধু আপনার ফোনের সুরক্ষিত স্টোরেজে থাকে; CART3R সার্ভারে পাঠানো হয় না। Verify চাপলে আপনার নিজের বটে একটি টেস্ট মেসেজ যায়। Settings থেকে Remove করলেই এই তথ্য ফোন থেকে মুছে যাবে।
+• SMS Active সম্পর্কে সম্পূর্ণ তথ্য: আপনার SMS কোনো সার্ভারে পাঠানো হয় না, কোনো Admin-এর কাছেও পাঠানো হয় না। আপনার Bot Token, Chat ID ও বটের ইউজারনেম CART3R সার্ভারে বা Admin-এর কাছে যায় না — এগুলো শুধু আপনার ফোনের সুরক্ষিত স্টোরেজে থাকে। Verify চাপলে শুধু আপনার নিজের Telegram বটে একটি টেস্ট মেসেজ যায়। Settings থেকে Turn OFF করলে SMS Active বন্ধ থাকবে, আর Remove করলেই সেভ করা তথ্য ফোন থেকে মুছে যাবে।
 • এই সংস্করণে অ্যাপ আপনার SMS পড়ে না বা ফরোয়ার্ড করে না, এবং লোকেশন ট্র্যাক করে না।
+• অ্যাকাউন্ট চালানোর জন্য প্রয়োজনীয় তথ্য (নাম, Gmail, WhatsApp নম্বর, ব্যালেন্স, টাস্ক ও উইথড্রর রেকর্ড) ছাড়া অ্যাপ আপনার ব্যক্তিগত তথ্য নেয় না, এবং কোনো তথ্য তৃতীয় পক্ষের কাছে বিক্রি করে না।
 • কোনো তথ্য মুছতে চাইলে WhatsApp-এ যোগাযোগ করুন।''';
 
 const String _privacyEn =
@@ -450,8 +451,9 @@ const String _privacyEn =
 
 • Your balance, task and withdrawal records are stored securely on our server.
 • We never sell your information to third parties.
-• In the SMS Active section, the Telegram Bot Token and Chat ID you enter are stored only in secure storage on your phone; they are not sent to the CART3R server. Tapping Verify sends a test message to your own bot. Tapping Remove in Settings deletes this information from your phone.
+• SMS Active, in full: your SMS is not sent to any server and is not sent to any admin. Your Bot Token, Chat ID and bot username are not sent to the CART3R server or to any admin — they stay only in secure storage on your phone. Tapping Verify sends only a test message to your own Telegram bot. Turn OFF in Settings keeps SMS Active off, and tapping Remove deletes the saved information from your phone.
 • This version of the app does not read or forward your SMS, and does not track your location.
+• Apart from the information needed to run your account (name, Gmail, WhatsApp number, balance, task and withdrawal records), the app does not take your personal information, and it never sells any information to third parties.
 • To request deletion of your data, contact us on WhatsApp.''';
 
 const String _termsBn = '''Data entry Homework ব্যবহারের শর্তাবলী:
