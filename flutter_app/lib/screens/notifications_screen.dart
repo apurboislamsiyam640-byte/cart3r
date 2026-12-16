@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../models/app_notification.dart';
 import '../services/api_service.dart';
-import '../services/telegram_alerts.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 
@@ -36,7 +35,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     });
     try {
       final items = await context.read<ApiService>().notifications();
-      TelegramAlerts.syncNotifications(items);
       if (mounted) {
         setState(() {
           _items = items;

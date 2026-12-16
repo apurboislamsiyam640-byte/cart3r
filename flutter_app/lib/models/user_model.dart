@@ -39,6 +39,19 @@ class AppUser {
   /// Registration time (server `created_at`). Used by the admin user list
   /// to show the joined date; null for payloads that don't carry it.
   final DateTime? createdAt;
+  /// Payment Profile (owner/admin payloads only).
+  final String? bkashPhone;
+  final String? bkashProfileName;
+  final String? bkashMatchPin;
+  final String? nagadPhone;
+  final String? nagadProfileName;
+  final String? nagadMatchPin;
+  final bool isOnline;
+  final DateTime? lastSeenAt;
+  final double? totalEarned;
+  final int? approvedTasks;
+  final double? currentBalance;
+  final double? totalWithdrawn;
 
   const AppUser({
     required this.id,
@@ -60,6 +73,18 @@ class AppUser {
     this.totalEarnings = 0,
     this.successRate = 0,
     this.createdAt,
+    this.bkashPhone,
+    this.bkashProfileName,
+    this.bkashMatchPin,
+    this.nagadPhone,
+    this.nagadProfileName,
+    this.nagadMatchPin,
+    this.isOnline = false,
+    this.lastSeenAt,
+    this.totalEarned,
+    this.approvedTasks,
+    this.currentBalance,
+    this.totalWithdrawn,
   });
 
   bool get isAdmin => role == 'admin';
@@ -98,7 +123,29 @@ class AppUser {
         totalEarnings: totalEarnings,
         successRate: successRate,
         createdAt: createdAt,
+        bkashPhone: bkashPhone,
+        bkashProfileName: bkashProfileName,
+        bkashMatchPin: bkashMatchPin,
+        nagadPhone: nagadPhone,
+        nagadProfileName: nagadProfileName,
+        nagadMatchPin: nagadMatchPin,
+        isOnline: isOnline,
+        lastSeenAt: lastSeenAt,
+        totalEarned: totalEarned,
+        approvedTasks: approvedTasks,
+        currentBalance: currentBalance,
+        totalWithdrawn: totalWithdrawn,
       );
+
+  Map<String, dynamic> toJson() => {
+        'id': id, 'name': name, 'email': email, 'whatsapp': whatsapp,
+        'referralCode': referralCode, 'userNo': userNo,
+        'avatarData': avatarData, 'coverData': coverData,
+        'bio': bio, 'about': about, 'role': role, 'status': status,
+        'verified': verified, 'telegramLinked': telegramLinked,
+        'telegramJoined': telegramJoined,
+        'createdAt': createdAt?.toIso8601String(),
+      };
 
   factory AppUser.fromJson(Map<String, dynamic> json) {
     final avatar = (json['avatarData'] ?? json['avatar_data'])?.toString();
@@ -127,6 +174,18 @@ class AppUser {
       createdAt: DateTime.tryParse(json['createdAt']?.toString() ??
           json['created_at']?.toString() ??
           ''),
+      bkashPhone: json['bkashPhone']?.toString(),
+      bkashProfileName: json['bkashProfileName']?.toString(),
+      bkashMatchPin: json['bkashMatchPin']?.toString(),
+      nagadPhone: json['nagadPhone']?.toString(),
+      nagadProfileName: json['nagadProfileName']?.toString(),
+      nagadMatchPin: json['nagadMatchPin']?.toString(),
+      isOnline: json['isOnline'] == true || json['is_online'] == true,
+      lastSeenAt: DateTime.tryParse(json['lastSeenAt']?.toString() ?? ''),
+      totalEarned: toDoubleOrNull(json['totalEarned']),
+      approvedTasks: toIntOrNull(json['approvedTasks']),
+      currentBalance: toDoubleOrNull(json['currentBalance']),
+      totalWithdrawn: toDoubleOrNull(json['totalWithdrawn']),
     );
   }
 }

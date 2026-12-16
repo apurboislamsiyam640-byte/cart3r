@@ -66,30 +66,20 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     try {
       final api = context.read<ApiService>();
-      final wallet = await api.wallet();
-      // Admin-editable settings (banner / notice texts, amounts). Optional:
-      // if this fetch fails, sensible defaults are used and Home still works.
-      try {
-        _settings = await api.settings();
-      } catch (_) {}
-      List<AppTask> tasks = const [];
-      try {
-        tasks = await api.tasks();
-      } catch (_) {
-        // Home still works without the task preview.
-      }
-      // Sliding banners (Admin Panel থেকে দেওয়া). Optional: on failure the
-      // static settings banner below is used instead.
-      List<BannerItem> banners = const [];
-      try {
-        banners = await api.banners();
-      } catch (_) {}
-      // Dashboard link cards the owner added (Admin Panel → লিংক কার্ড).
-      // Optional: on failure the section simply renders nothing.
-      List<LinkCard> linkCards = const [];
-      try {
-        linkCards = await api.linkCards();
-      } catch (_) {}
+      // Parallel fetch: wallet/settings/tasks/banners/link-cards at once
+      // instead of one-by-one, so Home appears in one round-trip time.
+      final results = await Future.wait<dynamic>([
+        api.wallet(),
+        api.settings().catchError((_) => _settings),
+        api.tasks().catchError((_) => const <AppTask>[]),
+        api.banners().catchError((_) => const <BannerItem>[]),
+        api.linkCards().catchError((_) => const <LinkCard>[]),
+      ]);
+      final wallet = results[0] as Wallet;
+      _settings = results[1] as AppSettings;
+      final tasks = results[2] as List<AppTask>;
+      final banners = results[3] as List<BannerItem>;
+      final linkCards = results[4] as List<LinkCard>;
       if (mounted) {
         setState(() {
           _wallet = wallet;

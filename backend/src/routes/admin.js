@@ -19,8 +19,12 @@ router.get('/users', asyncRoute(async (req, res) => {
   const { limit, offset } = pageParams(req);
   const q = String(req.query.q || '').trim();
   const { rows } = await pool.query(
-    `SELECT * FROM users WHERE ($3='' OR full_name ILIKE '%'||$3||'%' OR gmail ILIKE '%'||$3||'%' OR whatsapp_number ILIKE '%'||$3||'%')
-     ORDER BY created_at DESC LIMIT $1 OFFSET $2`, [limit, offset, q]
+    `SELECT u.*, w.available_paisa, w.total_withdrawn_paisa,
+       (COALESCE(w.task_earnings_paisa,0)+COALESCE(w.referral_earnings_paisa,0)+COALESCE(w.welcome_bonus_paisa,0)) AS total_earned_paisa,
+       (SELECT COUNT(*)::int FROM task_submissions ts WHERE ts.user_id=u.id AND ts.status='approved') AS approved_tasks
+     FROM users u LEFT JOIN wallets w ON w.user_id=u.id
+     WHERE ($3='' OR u.full_name ILIKE '%'||$3||'%' OR u.gmail ILIKE '%'||$3||'%' OR u.whatsapp_number ILIKE '%'||$3||'%')
+     ORDER BY u.created_at DESC LIMIT $1 OFFSET $2`, [limit, offset, q]
   );
   const list = rows.map(userView);
   // `items` is the list key the Flutter app's list parser reads.
@@ -28,7 +32,11 @@ router.get('/users', asyncRoute(async (req, res) => {
 }));
 
 router.get('/users/:id', asyncRoute(async (req, res) => {
-  const user = (await pool.query('SELECT * FROM users WHERE id=$1', [req.params.id])).rows[0];
+  const user = (await pool.query(
+    `SELECT u.*, w.available_paisa, w.total_withdrawn_paisa,
+       (COALESCE(w.task_earnings_paisa,0)+COALESCE(w.referral_earnings_paisa,0)+COALESCE(w.welcome_bonus_paisa,0)) AS total_earned_paisa,
+       (SELECT COUNT(*)::int FROM task_submissions ts WHERE ts.user_id=u.id AND ts.status='approved') AS approved_tasks
+     FROM users u LEFT JOIN wallets w ON w.user_id=u.id WHERE u.id=$1`, [req.params.id])).rows[0];
   if (!user) throw fail(404, 'User not found');
   const wallet = (await pool.query('SELECT * FROM wallets WHERE user_id=$1', [req.params.id])).rows[0];
   const refs = (await pool.query('SELECT COUNT(*)::int AS c FROM referrals WHERE referrer_user_id=$1', [req.params.id])).rows[0];
@@ -340,7 +348,7 @@ router.post('/referrals/:id/reject', asyncRoute(async (req, res) => {
 router.get('/withdrawals', asyncRoute(async (req, res) => {
   const status = String(req.query.status || 'pending');
   const { rows } = await pool.query(
-    `SELECT w.*, u.full_name AS user_full_name FROM withdrawals w
+    `SELECT w.*, u.full_name AS user_full_name, u.whatsapp_number AS user_whatsapp, u.bkash_phone, u.bkash_profile_name, u.bkash_match_pin, u.nagad_phone, u.nagad_profile_name, u.nagad_match_pin FROM withdrawals w
      LEFT JOIN users u ON u.id = w.user_id
      WHERE w.status=$1 ORDER BY w.created_at ASC LIMIT 200`, [status]
   );
@@ -349,7 +357,14 @@ router.get('/withdrawals', asyncRoute(async (req, res) => {
   const list = rows.map((w) => ({
     ...withdrawalView(w),
     userName: w.user_full_name || null,
-    user: { name: w.user_full_name || null },
+    paymentPhone: w.payment_phone || null,
+    paymentMatchPin: w.payment_match_pin || null,
+    paymentProfileName: w.payment_profile_name || null,
+    bkashPhone: w.bkash_phone || null, bkashProfileName: w.bkash_profile_name || null, bkashMatchPin: w.bkash_match_pin || null,
+    nagadPhone: w.nagad_phone || null, nagadProfileName: w.nagad_profile_name || null, nagadMatchPin: w.nagad_match_pin || null,
+    user: { name: w.user_full_name || null, whatsapp: w.user_whatsapp || null,
+            bkashPhone: w.bkash_phone || null, bkashProfileName: w.bkash_profile_name || null, bkashMatchPin: w.bkash_match_pin || null,
+            nagadPhone: w.nagad_phone || null, nagadProfileName: w.nagad_profile_name || null, nagadMatchPin: w.nagad_match_pin || null },
   }));
   res.json({ withdrawals: list, items: list });
 }));

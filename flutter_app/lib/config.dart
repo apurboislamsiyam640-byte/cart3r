@@ -33,7 +33,7 @@ class AppConfig {
   static const double welcomeBonus = 50; // ৳50, granted server-side once
   static const double referralBonus = 20; // ৳20 to the referral owner
 
-  static const Duration requestTimeout = Duration(seconds: 20);
+  static const Duration requestTimeout = Duration(seconds: 15);
 
   /// Longer timeout for login / registration only: on slow mobile networks
   /// a cold free-tier server can take well over 20s to answer, and a

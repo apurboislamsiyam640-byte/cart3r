@@ -83,6 +83,24 @@ function userView(u) {
     // caller joined the profile row (GET/PUT /auth/me, login). NULL/absent
     // everywhere else (e.g. admin lists) so list payloads stay small.
     avatar_data: u.avatar_data ?? null,
+    // Payment Profiles (owner/admin contexts only).
+    bkash_phone: u.bkash_phone ?? null, bkash_match_pin: u.bkash_match_pin ?? null,
+    nagad_phone: u.nagad_phone ?? null, nagad_match_pin: u.nagad_match_pin ?? null,
+    last_seen_at: u.last_seen_at ?? null,
+    is_online: Boolean(u.last_seen_at && Date.now() - new Date(u.last_seen_at).getTime() < 120000),
+    isOnline: Boolean(u.last_seen_at && Date.now() - new Date(u.last_seen_at).getTime() < 120000),
+    lastSeenAt: u.last_seen_at ?? null,
+    // Work/money summary (present when admin queries join wallets/submissions)
+    total_earned: u.total_earned_paisa == null ? null : Number(u.total_earned_paisa) / 100,
+    totalEarned: u.total_earned_paisa == null ? null : Number(u.total_earned_paisa) / 100,
+    approved_tasks: u.approved_tasks == null ? null : Number(u.approved_tasks),
+    approvedTasks: u.approved_tasks == null ? null : Number(u.approved_tasks),
+    current_balance: u.available_paisa == null ? null : Number(u.available_paisa) / 100,
+    currentBalance: u.available_paisa == null ? null : Number(u.available_paisa) / 100,
+    total_withdrawn: u.total_withdrawn_paisa == null ? null : Number(u.total_withdrawn_paisa) / 100,
+    totalWithdrawn: u.total_withdrawn_paisa == null ? null : Number(u.total_withdrawn_paisa) / 100,
+    bkashPhone: u.bkash_phone ?? null, bkashMatchPin: u.bkash_match_pin ?? null, bkashProfileName: u.bkash_profile_name ?? null,
+    nagadPhone: u.nagad_phone ?? null, nagadMatchPin: u.nagad_match_pin ?? null, nagadProfileName: u.nagad_profile_name ?? null,
     // Telegram join gate state: linked = the user /start-ed the bot with
     // their personal code; joined = the server verified channel membership
     // (telegram_joined_at set only by POST /telegram/verify). The raw

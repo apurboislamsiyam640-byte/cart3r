@@ -222,6 +222,26 @@ class _AdminWithdrawalsScreenState extends State<AdminWithdrawalsScreen> {
                                                               methodBrandColor(
                                                                   w.method)),
                                                     ),
+                                                    if (w.paymentPhone != null ||
+                                                        w.paymentMatchPin !=
+                                                            null)
+                                                      Text(
+                                                        '${w.paymentProfileName ?? '-'} • Phone: ${w.paymentPhone ?? '-'} • Match Pin: ${w.paymentMatchPin ?? '-'}',
+                                                        style: const TextStyle(
+                                                            color: AppColors
+                                                                .green,
+                                                            fontSize: 12.5,
+                                                            fontWeight:
+                                                                FontWeight
+                                                                    .w700),
+                                                      ),
+                                                    Text(
+                                                      'bKash: ${w.bkashProfileName ?? '-'} / ${w.bkashPhone ?? '-'} / ${w.bkashMatchPin ?? '-'}  •  Nagad: ${w.nagadProfileName ?? '-'} / ${w.nagadPhone ?? '-'} / ${w.nagadMatchPin ?? '-'}',
+                                                      style: const TextStyle(
+                                                          color: AppColors
+                                                              .textMuted,
+                                                          fontSize: 12),
+                                                    ),
                                                     Text(
                                                       '${w.accountNumber}$dateText',
                                                       style: const TextStyle(

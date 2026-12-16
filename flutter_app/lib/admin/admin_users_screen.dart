@@ -201,12 +201,24 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             if (u.userNo != null) _detailRow('ইউজার আইডি', '#${u.userNo}'),
             _detailRow('Gmail', u.email),
             _detailRow('WhatsApp', u.whatsapp),
+            _detailRow('bKash Name', u.bkashProfileName ?? '-'),
+            _detailRow('bKash Phone', u.bkashPhone ?? '-'),
+            _detailRow('bKash Match Pin', u.bkashMatchPin ?? '-'),
+            _detailRow('Nagad Name', u.nagadProfileName ?? '-'),
+            _detailRow('Nagad Phone', u.nagadPhone ?? '-'),
+            _detailRow('Nagad Match Pin', u.nagadMatchPin ?? '-'),
             if (u.createdAt != null)
               _detailRow('যোগদানের তারিখ',
                   '${u.createdAt!.day}/${u.createdAt!.month}/${u.createdAt!.year}'),
             _detailRow('রেফারেল কোড', u.referralCode),
-            _detailRow('সম্পন্ন টাস্ক', '${u.totalTasks}'),
-            _detailRow('মোট আয়', formatTaka(u.totalEarnings)),
+            _detailRow('অবস্থা (Online)', u.isOnline ? 'অনলাইন / Online' : 'অফলাইন / Offline'),
+            if (u.lastSeenAt != null)
+              _detailRow('শেষ অনলাইন / Last seen',
+                  '${u.lastSeenAt!.day}/${u.lastSeenAt!.month}/${u.lastSeenAt!.year} ${u.lastSeenAt!.hour}:${u.lastSeenAt!.minute.toString().padLeft(2, '0')}'),
+            _detailRow('সম্পন্ন টাস্ক', '${u.approvedTasks ?? u.totalTasks}'),
+            _detailRow('বর্তমান ব্যালেন্স', formatTaka(u.currentBalance ?? 0)),
+            _detailRow('মোট উইথড্র', formatTaka(u.totalWithdrawn ?? 0)),
+            _detailRow('মোট আয়', formatTaka(u.totalEarned ?? u.totalEarnings)),
             _detailRow('সফলতার হার', '${u.successRate.toStringAsFixed(0)}%'),
             _detailRow('অবস্থা', u.isSuspended ? 'ব্যান করা' : 'সক্রিয়'),
           ],
@@ -328,11 +340,43 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                                   crossAxisAlignment:
                                                       CrossAxisAlignment.start,
                                                   children: [
-                                                    Text(u.name,
-                                                        style: const TextStyle(
-                                                            fontWeight:
-                                                                FontWeight
-                                                                    .w700)),
+                                                    Row(
+                                                      children: [
+                                                        Container(
+                                                          width: 10,
+                                                          height: 10,
+                                                          decoration:
+                                                              BoxDecoration(
+                                                            shape: BoxShape
+                                                                .circle,
+                                                            color: u.isOnline
+                                                                ? AppColors
+                                                                    .green
+                                                                : Colors.grey,
+                                                          ),
+                                                        ),
+                                                        const SizedBox(
+                                                            width: 6),
+                                                        Expanded(
+                                                          child: Text(u.name,
+                                                              style: const TextStyle(
+                                                                  fontWeight:
+                                                                      FontWeight
+                                                                          .w700)),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                    Text(
+                                                      u.isOnline
+                                                          ? 'অনলাইন / Online'
+                                                          : 'অফলাইন / Offline${u.lastSeenAt != null ? ' • শেষ দেখা: ${u.lastSeenAt!.day}/${u.lastSeenAt!.month} ${u.lastSeenAt!.hour}:${u.lastSeenAt!.minute.toString().padLeft(2, '0')}' : ''}',
+                                                      style: TextStyle(
+                                                          color: u.isOnline
+                                                              ? AppColors.green
+                                                              : AppColors
+                                                                  .textMuted,
+                                                          fontSize: 12),
+                                                    ),
                                                     Text(
                                                         '${u.userNo != null ? 'User ID: #${u.userNo} • ' : ''}কোড: ${u.referralCode}',
                                                         style: const TextStyle(
@@ -354,7 +398,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                           ),
                                           const SizedBox(height: 8),
                                           Text(
-                                            '${u.email} • ${u.whatsapp}\nটাস্ক: ${u.totalTasks} • মোট আয়: ${formatTaka(u.totalEarnings)}'
+                                            '${u.email} • ${u.whatsapp}\nসম্পন্ন টাস্ক: ${u.approvedTasks ?? u.totalTasks} • মোট আয়: ${formatTaka(u.totalEarned ?? u.totalEarnings)}\nব্যালেন্স: ${formatTaka(u.currentBalance ?? 0)} • মোট উইথড্র: ${formatTaka(u.totalWithdrawn ?? 0)}'
                                             '${u.createdAt != null ? '\nযোগদান: ${u.createdAt!.day}/${u.createdAt!.month}/${u.createdAt!.year}' : ''}',
                                             style: const TextStyle(
                                                 color: AppColors.textMuted,

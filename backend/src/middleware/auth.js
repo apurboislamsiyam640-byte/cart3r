@@ -19,6 +19,10 @@ async function requireAuth(req, res, next) {
     if (!rows.length) throw fail(401, 'Account not found');
     if (rows[0].status === 'banned') throw fail(403, 'Account is banned');
     req.user = rows[0];
+    // Online presence: throttled last_seen update (max once/minute/user).
+    if (!rows[0].last_seen_at || Date.now() - new Date(rows[0].last_seen_at).getTime() > 60000) {
+      pool.query('UPDATE users SET last_seen_at=now() WHERE id=$1', [rows[0].id]).catch(() => {});
+    }
     next();
   } catch (err) { next(err.status ? err : fail(401, 'Invalid or expired token')); }
 }

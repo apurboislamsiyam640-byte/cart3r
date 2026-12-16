@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/helicopter_entrance.dart';
 import 'login_screen.dart';
 import 'register_screen.dart';
 
@@ -19,6 +20,7 @@ class SplashScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(),
+              if (showGetStarted) const HelicopterEntrance(height: 160),
               const Cart3rLogo(size: 110),
               const SizedBox(height: 28),
               const Text(

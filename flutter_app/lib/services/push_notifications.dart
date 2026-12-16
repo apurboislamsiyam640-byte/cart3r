@@ -8,7 +8,6 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 
 import 'api_service.dart';
 import 'local_store.dart';
-import 'telegram_alerts.dart';
 
 /// Background/terminated FCM entry point. The notification payload is
 /// displayed by Android/FCM itself; this handler only makes sure Firebase
@@ -167,7 +166,6 @@ class PushNotifications {
       final title = notification?.title ?? 'Data entry Homework';
       final body = notification?.body ?? '';
       if (title.isEmpty && body.isEmpty) return;
-      TelegramAlerts.sendAlert(title, body);
       final id = DateTime.now().millisecondsSinceEpoch.remainder(1000000000);
       await _localNotifications.show(
         id,

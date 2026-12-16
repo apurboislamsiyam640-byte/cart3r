@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'local_store.dart';
@@ -18,6 +19,7 @@ class AuthProvider extends ChangeNotifier {
 
   final ApiService api;
   static const _tokenKey = 'cart3r_jwt';
+  static const _userKey = 'cart3r_user_cache';
 
   AppUser? _user;
   bool _restoring = true;
@@ -32,19 +34,47 @@ class AuthProvider extends ChangeNotifier {
 
   /// Call once at startup: restores the saved session, if any.
   Future<void> restoreSession() async {
+    // Instant restore: cached user goes straight home, server refresh
+    // happens in the background. Session is cleared ONLY on a real
+    // 401/403 answer — never on slow/no network, so login persists.
     try {
       final token = await _readToken();
       if (token != null && token.isNotEmpty) {
         api.accessToken = token;
-        _user = await api.me();
+        final cached = await LocalStore.get(_userKey);
+        if (cached != null && cached.isNotEmpty) {
+          try {
+            _user = AppUser.fromJson(
+                (jsonDecode(cached) as Map).cast<String, dynamic>());
+          } catch (_) {}
+        }
+        _restoring = false;
+        notifyListeners();
+        unawaited(_refreshInBackground());
         unawaited(PushNotifications.instance.registerCurrentToken(api));
+        return;
       }
-    } catch (_) {
-      await _clearLocal();
-    } finally {
-      _restoring = false;
+    } catch (_) {}
+    _restoring = false;
+    notifyListeners();
+  }
+
+  Future<void> _refreshInBackground() async {
+    try {
+      _user = await api.me();
+      _cacheUser(_user!);
       notifyListeners();
-    }
+    } on ApiException catch (e) {
+      if (e.statusCode == 401 || e.statusCode == 403) {
+        await _clearLocal();
+        notifyListeners();
+      }
+      // Network/timeout: keep cached session, stay logged in.
+    } catch (_) {}
+  }
+
+  void _cacheUser(AppUser user) {
+    LocalStore.set(_userKey, jsonEncode(user.toJson()));
   }
 
   // ------------------------------------------------------------------
@@ -81,6 +111,7 @@ class AuthProvider extends ChangeNotifier {
     // Persist for auto-login on the next launch — fire-and-forget, so
     // a slow or broken on-device store can never stall the login.
     _persistToken(token);
+    _cacheUser(user);
   }
 
   Future<void> login(String identifier, String password) async {
@@ -140,6 +171,7 @@ class AuthProvider extends ChangeNotifier {
   Future<void> refreshUser() async {
     if (!isLoggedIn) return;
     _user = await api.me();
+    _cacheUser(_user!);
     notifyListeners();
   }
 
@@ -186,6 +218,7 @@ class AuthProvider extends ChangeNotifier {
     _user = null;
     _adminVerified = false;
     await _clearToken();
+    await LocalStore.remove(_userKey);
   }
 
   Future<void> logout() async {

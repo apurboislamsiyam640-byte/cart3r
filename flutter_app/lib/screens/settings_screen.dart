@@ -5,9 +5,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
+import '../services/dashboard_voice.dart';
+import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
-import '../widgets/sms_active_section.dart';
 import '../admin/admin_panel_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
@@ -35,10 +36,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const String _fallbackWhatsapp = '+8801943857640';
 
   String _supportWhatsapp = _fallbackWhatsapp;
+  bool _voiceMuted = false;
 
   @override
   void initState() {
     super.initState();
+    LocalStore.get(DashboardVoice.muteKey).then((v) {
+      if (mounted) setState(() => _voiceMuted = v == '1');
+    });
     _loadSettings();
   }
 
@@ -113,8 +118,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
             const SizedBox(height: 16),
-            const SmsActiveSection(),
-            const SizedBox(height: 16),
             _tile(
               context,
               icon: Icons.language,
@@ -151,6 +154,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onTap: () => Navigator.of(context).push(MaterialPageRoute(
                   builder: (_) => const PermissionManagerScreen())),
             ),
+            GlassCard(
+              child: Row(
+                children: [
+                  Icon(Icons.record_voice_over_outlined,
+                      color: AppColors.electricBlue),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                        lang.t('ড্যাশবোর্ড শুভেচ্ছা ভয়েস',
+                            'Dashboard Greeting Voice'),
+                        style: const TextStyle(fontWeight: FontWeight.w700)),
+                  ),
+                  Switch(
+                    value: !_voiceMuted,
+                    onChanged: (on) {
+                      setState(() => _voiceMuted = !on);
+                      LocalStore.set(
+                          DashboardVoice.muteKey, on ? '0' : '1');
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 10),
             _tile(
               context,
               icon: Icons.lock_outline,
@@ -222,11 +249,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               context,
               icon: Icons.system_update_outlined,
               title: lang.t('অ্যাপ আপডেট', 'App Update'),
-              subtitle: lang.t('সংস্করণ 1.3.3', 'Version 1.3.3'),
+              subtitle: lang.t('সংস্করণ 1.0.0', 'Version 1.0.0'),
               onTap: () => showMessage(
                   context,
-                  lang.t('আপনি সর্বশেষ সংস্করণে আছেন (1.3.3)।',
-                      'You are on the latest version (1.3.3).')),
+                  lang.t('আপনি সর্বশেষ সংস্করণে আছেন (1.0.0)।',
+                      'You are on the latest version (1.0.0).')),
             ),
             const SizedBox(height: 10),
             // -------- Help & About --------
@@ -441,9 +468,7 @@ const String _privacyBn =
 
 • আপনার ব্যালেন্স, টাস্ক ও উইথড্রর তথ্য আমাদের সার্ভারে নিরাপদে সংরক্ষিত থাকে।
 • আমরা আপনার তথ্য কোনো তৃতীয় পক্ষের কাছে বিক্রি করি না।
-• SMS Active সম্পর্কে সম্পূর্ণ তথ্য: আপনার SMS কোনো সার্ভারে পাঠানো হয় না, কোনো Admin-এর কাছেও পাঠানো হয় না। আপনার Bot Token, Chat ID ও বটের ইউজারনেম CART3R সার্ভারে বা Admin-এর কাছে যায় না — এগুলো শুধু আপনার ফোনের সুরক্ষিত স্টোরেজে থাকে। Verify চাপলে শুধু আপনার নিজের Telegram বটে একটি টেস্ট মেসেজ যায়। Settings থেকে Turn OFF করলে SMS Active বন্ধ থাকবে, আর Remove করলেই সেভ করা তথ্য ফোন থেকে মুছে যাবে।
-• এই সংস্করণে অ্যাপ আপনার SMS পড়ে না বা ফরোয়ার্ড করে না, এবং লোকেশন ট্র্যাক করে না।
-• অ্যাকাউন্ট চালানোর জন্য প্রয়োজনীয় তথ্য (নাম, Gmail, WhatsApp নম্বর, ব্যালেন্স, টাস্ক ও উইথড্রর রেকর্ড) ছাড়া অ্যাপ আপনার ব্যক্তিগত তথ্য নেয় না, এবং কোনো তথ্য তৃতীয় পক্ষের কাছে বিক্রি করে না।
+• অ্যাপ কোনো SMS পড়ে না এবং লোকেশন ট্র্যাক করে না।
 • কোনো তথ্য মুছতে চাইলে WhatsApp-এ যোগাযোগ করুন।''';
 
 const String _privacyEn =
@@ -451,9 +476,7 @@ const String _privacyEn =
 
 • Your balance, task and withdrawal records are stored securely on our server.
 • We never sell your information to third parties.
-• SMS Active, in full: your SMS is not sent to any server and is not sent to any admin. Your Bot Token, Chat ID and bot username are not sent to the CART3R server or to any admin — they stay only in secure storage on your phone. Tapping Verify sends only a test message to your own Telegram bot. Turn OFF in Settings keeps SMS Active off, and tapping Remove deletes the saved information from your phone.
-• This version of the app does not read or forward your SMS, and does not track your location.
-• Apart from the information needed to run your account (name, Gmail, WhatsApp number, balance, task and withdrawal records), the app does not take your personal information, and it never sells any information to third parties.
+• The app does not read SMS and does not track your location.
 • To request deletion of your data, contact us on WhatsApp.''';
 
 const String _termsBn = '''Data entry Homework ব্যবহারের শর্তাবলী:

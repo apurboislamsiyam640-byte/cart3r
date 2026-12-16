@@ -15,6 +15,7 @@ import '../live/live_controller.dart';
 import '../live/live_pill.dart';
 import '../live/live_support_screen.dart';
 import '../services/api_service.dart';
+import '../services/dashboard_voice.dart';
 import '../services/auth_provider.dart';
 import '../services/notification_permission_prompt.dart';
 import '../services/push_notifications.dart';
@@ -121,6 +122,14 @@ class _MainShellState extends State<MainShell> {
     PushNotifications.instance.navigationHandler = _handlePushType;
     _loadFeedEnabled();
     _pollLive();
+    // Dashboard greeting voice, once per app open, non-blocking.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final user = context.read<AuthProvider>().user;
+      if (user != null) {
+        DashboardVoice.instance
+            .greet(name: user.name, createdAt: user.createdAt);
+      }
+    });
     _livePoll = Timer.periodic(const Duration(seconds: 6), (_) => _pollLive());
     // Launch popups, once per app launch, after the session is restored
     // and the shell is on screen. Order: UPDATE popup first (it keeps

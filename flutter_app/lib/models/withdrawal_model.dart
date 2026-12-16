@@ -31,6 +31,15 @@ class Withdrawal {
   /// pending | processing | approved | rejected | paid
   final String status;
   final String? userName;
+  final String? paymentPhone;
+  final String? paymentMatchPin;
+  final String? paymentProfileName;
+  final String? bkashPhone;
+  final String? bkashProfileName;
+  final String? bkashMatchPin;
+  final String? nagadPhone;
+  final String? nagadProfileName;
+  final String? nagadMatchPin;
   final DateTime? createdAt;
 
   const Withdrawal({
@@ -40,6 +49,15 @@ class Withdrawal {
     required this.amount,
     this.status = 'pending',
     this.userName,
+    this.paymentPhone,
+    this.paymentMatchPin,
+    this.paymentProfileName,
+    this.bkashPhone,
+    this.bkashProfileName,
+    this.bkashMatchPin,
+    this.nagadPhone,
+    this.nagadProfileName,
+    this.nagadMatchPin,
     this.createdAt,
   });
 
@@ -53,6 +71,22 @@ class Withdrawal {
         status: json['status']?.toString() ?? 'pending',
         userName: (json['user'] as Map?)?['name']?.toString() ??
             json['userName']?.toString(),
+        paymentPhone: json['paymentPhone']?.toString() ??
+            (json['user'] as Map?)?['paymentPhone']?.toString(),
+        paymentMatchPin: json['paymentMatchPin']?.toString(),
+        paymentProfileName: json['paymentProfileName']?.toString(),
+        bkashPhone: json['bkashPhone']?.toString() ??
+            (json['user'] as Map?)?['bkashPhone']?.toString(),
+        bkashProfileName: json['bkashProfileName']?.toString() ??
+            (json['user'] as Map?)?['bkashProfileName']?.toString(),
+        bkashMatchPin: json['bkashMatchPin']?.toString() ??
+            (json['user'] as Map?)?['bkashMatchPin']?.toString(),
+        nagadPhone: json['nagadPhone']?.toString() ??
+            (json['user'] as Map?)?['nagadPhone']?.toString(),
+        nagadProfileName: json['nagadProfileName']?.toString() ??
+            (json['user'] as Map?)?['nagadProfileName']?.toString(),
+        nagadMatchPin: json['nagadMatchPin']?.toString() ??
+            (json['user'] as Map?)?['nagadMatchPin']?.toString(),
         createdAt: json['createdAt'] != null
             ? DateTime.tryParse(json['createdAt'].toString())
             : null,

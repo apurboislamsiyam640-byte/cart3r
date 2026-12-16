@@ -516,6 +516,24 @@ class ApiService {
     return Withdrawal.fromJson(data);
   }
 
+  /// Payment Profiles (bKash + Nagad Phone/Match Pin), owner-only.
+  Future<Map<String, dynamic>> paymentProfile() async =>
+      (await _request('GET', '/withdrawals/payment-profile'))
+          as Map<String, dynamic>;
+
+  Future<Map<String, dynamic>> savePaymentProfile({
+    required String method,
+    required String phone,
+    required String profileName,
+    required String matchPin,
+  }) async =>
+      (await _request('PUT', '/withdrawals/payment-profile', body: {
+        'method': method,
+        'phone': phone,
+        'profileName': profileName,
+        'matchPin': matchPin,
+      })) as Map<String, dynamic>;
+
   Future<List<Withdrawal>> myWithdrawals() async =>
       (await _getList('/withdrawals/mine'))
           .map((e) => Withdrawal.fromJson((e as Map).cast<String, dynamic>()))

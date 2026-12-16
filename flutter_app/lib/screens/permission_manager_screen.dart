@@ -156,8 +156,8 @@ class _PermissionManagerScreenState extends State<PermissionManagerScreen> {
                   Expanded(
                     child: Text(
                       lang.t(
-                          'নিরাপত্তা প্রতিশ্রুতি: আপনার SMS কোনো সার্ভারে বা কোনো Admin-এর কাছে পাঠানো হয় না। SMS Active-এর Bot Token, Chat ID ও ইউজারনেম শুধু আপনার ফোনেই থাকে; Verify চাপলে শুধু আপনার নিজের Telegram বটে টেস্ট মেসেজ যায়। এই সংস্করণে অ্যাপ SMS পড়ে না বা ফরোয়ার্ড করে না। কোনো গোপন ব্যাকগ্রাউন্ড মনিটরিং, Accessibility Service বা Device Admin পারমিশন নেই।',
-                          'Our security commitment: your SMS is not sent to any server or to any admin. The Bot Token, Chat ID and username in SMS Active stay only on your phone; tapping Verify sends only a test message to your own Telegram bot. This version does not read or forward SMS. It contains no hidden background monitoring, Accessibility Service or Device Admin permission.'),
+                          'নিরাপত্তা প্রতিশ্রুতি: এই অ্যাপ আপনার SMS পড়ে না, সংগ্রহ করে না এবং কোথাও পাঠায় না। এই অ্যাপে কোনো গোপন ব্যাকগ্রাউন্ড মনিটরিং, Accessibility Service বা Device Admin পারমিশন নেই।',
+                          'Our security commitment: this app does not read, collect or send your SMS anywhere. It contains no hidden background monitoring, Accessibility Service or Device Admin permission.'),
                       style: const TextStyle(height: 1.5),
                     ),
                   ),

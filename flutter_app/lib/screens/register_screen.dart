@@ -5,7 +5,9 @@ import '../config.dart';
 import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
+import '../services/welcome_voice.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/helicopter_entrance.dart';
 import 'login_screen.dart';
 
 /// Registration WITHOUT any OTP verification:
@@ -35,10 +37,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
     // Wake the (possibly cold) server while the user fills the form, so
     // the registration request itself answers fast. Fire-and-forget.
     context.read<ApiService>().warmUp();
+    // Bengali welcome voice with the entrance animation (best-effort,
+    // tap animation or leave screen to stop; never blocks the form).
+    WelcomeVoice.instance.speakWelcome();
   }
 
   @override
   void dispose() {
+    WelcomeVoice.instance.stop();
     for (final c in [_name, _whatsapp, _email, _password, _referral]) {
       c.dispose();
     }
@@ -100,6 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
+                const HelicopterEntrance(height: 140),
                 const Center(child: Cart3rLogo(size: 64, showWordmark: false)),
                 const SizedBox(height: 18),
                 TextFormField(

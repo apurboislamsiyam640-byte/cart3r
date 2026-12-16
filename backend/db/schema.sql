@@ -584,3 +584,20 @@ CREATE INDEX IF NOT EXISTS idx_user_blocks_blocked ON user_blocks(blocked_id);
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS bio TEXT;
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS about TEXT;
 ALTER TABLE user_profiles ADD COLUMN IF NOT EXISTS cover_data TEXT;
+
+-- --------------------------------------- Payment Profiles (v1.3.3)
+-- Two profiles (bKash + Nagad), each Phone + user-chosen Match Pin, set
+-- in the Withdraw screen. Returned only to the owner and admin payloads;
+-- never in public profile/DM/feed views. Withdrawal rows snapshot the
+-- profile matching the chosen method.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bkash_phone TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bkash_profile_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS bkash_match_pin TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS nagad_phone TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS nagad_profile_name TEXT;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS nagad_match_pin TEXT;
+ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payment_phone TEXT;
+ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payment_profile_name TEXT;
+ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payment_match_pin TEXT;
+
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;

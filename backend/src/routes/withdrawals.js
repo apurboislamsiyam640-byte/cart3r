@@ -15,6 +15,9 @@ function view(w) {
     paid_at: w.paid_at, admin_note: w.admin_note, created_at: w.created_at,
     // camelCase aliases: the Flutter app's Withdrawal.fromJson parses these.
     accountNumber: w.account_number, createdAt: w.created_at,
+    payment_phone: w.payment_phone ?? null, payment_match_pin: w.payment_match_pin ?? null,
+    paymentPhone: w.payment_phone ?? null, paymentMatchPin: w.payment_match_pin ?? null,
+    paymentProfileName: w.payment_profile_name ?? null,
   };
 }
 
@@ -46,10 +49,17 @@ router.post('/', requireAuth, asyncRoute(async (req, res) => {
       `UPDATE wallets SET available_paisa=available_paisa-$2, pending_paisa=pending_paisa+$2, updated_at=now()
        WHERE user_id=$1 RETURNING available_paisa`, [req.user.id, amountPaisa]
     );
+    const pp = (await client.query(
+      'SELECT bkash_phone, bkash_profile_name, bkash_match_pin, nagad_phone, nagad_profile_name, nagad_match_pin FROM users WHERE id=$1', [req.user.id]
+    )).rows[0] || {};
+    const snapPhone = b.method === 'bkash' ? pp.bkash_phone : b.method === 'nagad' ? pp.nagad_phone : null;
+    const snapPin = b.method === 'bkash' ? pp.bkash_match_pin : b.method === 'nagad' ? pp.nagad_match_pin : null;
+    const snapName = b.method === 'bkash' ? pp.bkash_profile_name : b.method === 'nagad' ? pp.nagad_profile_name : null;
     const ins = await client.query(
-      `INSERT INTO withdrawals(user_id, method, account_number, amount_paisa, transaction_ref)
-       VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-      [req.user.id, b.method, String(b.account_number).trim(), amountPaisa, txRef('WD')]
+      `INSERT INTO withdrawals(user_id, method, account_number, amount_paisa, transaction_ref, payment_phone, payment_match_pin, payment_profile_name)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+      [req.user.id, b.method, String(b.account_number).trim(), amountPaisa, txRef('WD'),
+       snapPhone || null, snapPin || null, snapName || null]
     );
     withdrawal = ins.rows[0];
     await client.query(
@@ -71,6 +81,40 @@ router.get('/mine', requireAuth, asyncRoute(async (req, res) => {
   const list = rows.map(view);
   // `items` is the list key the Flutter app's list parser reads.
   res.json({ withdrawals: list, items: list });
+}));
+
+// Payment Profiles: bKash + Nagad, each Phone + Match Pin (Withdraw
+// screen). Owner-only read/write; admin sees both via userView and the
+// withdrawal snapshot. PUT body: {method:'bkash'|'nagad', phone, matchPin}
+const PROFILE_COLS = { bkash: ['bkash_phone', 'bkash_profile_name', 'bkash_match_pin'], nagad: ['nagad_phone', 'nagad_profile_name', 'nagad_match_pin'] };
+function profileView(r) {
+  return {
+    bkash: { phone: r.bkash_phone || null, profileName: r.bkash_profile_name || null, matchPin: r.bkash_match_pin || null },
+    nagad: { phone: r.nagad_phone || null, profileName: r.nagad_profile_name || null, matchPin: r.nagad_match_pin || null },
+  };
+}
+router.get('/payment-profile', requireAuth, asyncRoute(async (req, res) => {
+  const { rows } = await pool.query(
+    'SELECT bkash_phone, bkash_profile_name, bkash_match_pin, nagad_phone, nagad_profile_name, nagad_match_pin FROM users WHERE id=$1', [req.user.id]);
+  res.json(profileView(rows[0] || {}));
+}));
+
+router.put('/payment-profile', requireAuth, asyncRoute(async (req, res) => {
+  const b = req.body || {};
+  const cols = PROFILE_COLS[b.method];
+  if (!cols) throw fail(400, 'Method must be bkash or nagad');
+  const phone = String(b.phone ?? '').trim();
+  const matchPin = String(b.matchPin ?? b.match_pin ?? '').trim();
+  const profileName = String(b.profileName ?? b.profile_name ?? '').trim();
+  if (profileName.length < 2 || profileName.length > 80) throw fail(400, 'প্রোফাইলের নাম লিখুন / Enter profile name');
+  if (!/^[+0-9][0-9\- ]{5,19}$/.test(phone)) throw fail(400, 'সঠিক ফোন নম্বর দিন / Enter a valid phone number');
+  if (matchPin.length < 2 || matchPin.length > 32) throw fail(400, 'Match Pin ২-৩২ অক্ষরের হতে হবে / Match Pin must be 2-32 characters');
+  const { rows } = await pool.query(
+    `UPDATE users SET ${cols[0]}=$2, ${cols[1]}=$3, ${cols[2]}=$4, updated_at=now() WHERE id=$1
+     RETURNING bkash_phone, bkash_profile_name, bkash_match_pin, nagad_phone, nagad_profile_name, nagad_match_pin`,
+    [req.user.id, phone, profileName, matchPin]);
+  await audit(pool, req.user.id, 'payment_profile.save', 'user', req.user.id, req.ip, { method: b.method });
+  res.json(profileView(rows[0]));
 }));
 
 module.exports = router;

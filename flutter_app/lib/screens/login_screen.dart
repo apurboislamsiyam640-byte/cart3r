@@ -4,7 +4,9 @@ import 'package:provider/provider.dart';
 import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
+import '../services/welcome_voice.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/helicopter_entrance.dart';
 import 'register_screen.dart';
 
 /// Login with Gmail OR WhatsApp number + password. No OTP.
@@ -28,10 +30,12 @@ class _LoginScreenState extends State<LoginScreen> {
     // Wake the (possibly cold) server while the user types, so the login
     // request itself answers fast. Fire-and-forget.
     context.read<ApiService>().warmUp();
+    WelcomeVoice.instance.speakLogin();
   }
 
   @override
   void dispose() {
+    WelcomeVoice.instance.stop();
     _identifier.dispose();
     _password.dispose();
     super.dispose();
@@ -80,6 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 12),
+                const HelicopterEntrance(height: 140),
                 const Center(child: Cart3rLogo(size: 72, showWordmark: false)),
                 const SizedBox(height: 24),
                 TextFormField(
