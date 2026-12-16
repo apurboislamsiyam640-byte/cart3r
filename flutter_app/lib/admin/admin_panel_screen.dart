@@ -8,6 +8,7 @@ import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import 'admin_ads_screen.dart';
+import 'admin_browser_screen.dart';
 import 'admin_banners_screen.dart';
 import 'admin_dm_screen.dart';
 import 'admin_feed_screen.dart';
@@ -16,7 +17,7 @@ import 'admin_referrals_screen.dart';
 import 'admin_settings_edit_screen.dart';
 import 'admin_submissions_screen.dart';
 import 'admin_support_screen.dart';
-import 'admin_task_create_screen.dart';
+import 'admin_tasks_screen.dart';
 import 'admin_telegram_settings_screen.dart';
 import 'admin_icon_screen.dart';
 import 'admin_link_cards_screen.dart';
@@ -178,10 +179,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
               ),
               _AdminTile(
                 icon: Icons.add_task,
-                title: 'নতুন টাস্ক তৈরি',
-                subtitle: 'সব ধরনের টাস্ক — ছবি ও লিংকসহ',
+                title: 'টাস্ক নিয়ন্ত্রণ',
+                subtitle: 'তালিকা, নতুন, এডিট, রিওয়ার্ড, চালু/বন্ধ, ডিলিট',
                 onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                    builder: (_) => const AdminTaskCreateScreen())),
+                    builder: (_) => const AdminTasksScreen())),
               ),
               _AdminTile(
                 icon: Icons.campaign_outlined,
@@ -281,6 +282,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     'Adsterra কোড/লিংক বসান — ব্যানার, স্পনসরড কার্ড ও বিরতি',
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const AdminAdsScreen())),
+              ),
+              _AdminTile(
+                icon: Icons.language_outlined,
+                title: 'ব্রাউজার সেকশন',
+                subtitle:
+                    'হোমে ব্রাউজার কার্ড — নাম ও ওয়েবসাইটের লিংক বসান, অন/অফ করুন',
+                onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                    builder: (_) => const AdminBrowserScreen())),
               ),
             ],
           ),

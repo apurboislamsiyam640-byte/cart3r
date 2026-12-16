@@ -12,6 +12,7 @@ import '../profile/public_profile_screen.dart';
 import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/shimmer_cards.dart';
 import '../widgets/fade_slide_in.dart';
@@ -439,6 +440,7 @@ class _FeedScreenState extends State<FeedScreen> {
             StoryCirclesRow(groups: _storyGroups, onChanged: _loadStories),
             const SizedBox(height: 8),
             _composer(lang),
+            const AdSlotBanner(slot: 'feed', topSpacing: 14),
             const SizedBox(height: 14),
             if (_loading)
               const Padding(

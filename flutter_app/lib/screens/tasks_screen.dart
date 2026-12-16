@@ -91,7 +91,8 @@ class _TasksScreenState extends State<TasksScreen> {
     // Every published task is live now, whatever its category. A
     // category shows a "Coming Soon" row only while the admin has not
     // published any task under it.
-    final live = _tasks.where(_matches).toList();
+    // Active/published tasks always on top, then the rest.
+    final live = AppTask.sortedActiveFirst(_tasks.where(_matches).toList());
     final presentCategories = _tasks.map((t) => t.category).toSet();
     final featured = live.isNotEmpty ? live.first : null;
     final rest = live.length > 1 ? live.sublist(1) : <AppTask>[];
@@ -128,8 +129,7 @@ class _TasksScreenState extends State<TasksScreen> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: Colors.white.withOpacity(0.07),
-                    border:
-                        Border.all(color: Colors.white.withOpacity(0.16)),
+                    border: Border.all(color: Colors.white.withOpacity(0.16)),
                   ),
                   child: IconButton(
                       onPressed: _load, icon: const Icon(Icons.refresh)),
@@ -172,9 +172,7 @@ class _TasksScreenState extends State<TasksScreen> {
                 ? const ShimmerCards()
                 : _error != null
                     ? EmptyState(
-                        icon: Icons.cloud_off,
-                        message: _error!,
-                        onRetry: _load)
+                        icon: Icons.cloud_off, message: _error!, onRetry: _load)
                     : RefreshIndicator(
                         onRefresh: _load,
                         child: ListView(
@@ -208,7 +206,9 @@ class _TasksScreenState extends State<TasksScreen> {
                                 child: _TaskTile(task: task),
                               ),
                             const SizedBox(height: 12),
-                            Text(lang.t('অন্যান্য টাস্কের ধরন', 'More Task Types'),
+                            Text(
+                                lang.t(
+                                    'অন্যান্য টাস্কের ধরন', 'More Task Types'),
                                 style: const TextStyle(
                                     fontSize: 15, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 10),
@@ -219,8 +219,7 @@ class _TasksScreenState extends State<TasksScreen> {
                                 icon: Icons.fact_check,
                                 color: AppColors.green,
                               ),
-                            if (!presentCategories
-                                .contains(TaskCategory.video))
+                            if (!presentCategories.contains(TaskCategory.video))
                               const ComingSoonRow(
                                 category: TaskCategory.video,
                                 icon: Icons.play_circle_fill,
@@ -256,8 +255,7 @@ class _TasksScreenState extends State<TasksScreen> {
                                 .contains(TaskCategory.whatsapp))
                               const SocialComingSoonRow(
                                   category: TaskCategory.whatsapp),
-                            if (!presentCategories
-                                .contains(TaskCategory.gmail))
+                            if (!presentCategories.contains(TaskCategory.gmail))
                               const SocialComingSoonRow(
                                   category: TaskCategory.gmail),
                             const SizedBox(height: 6),
@@ -378,7 +376,10 @@ class _FeaturedTaskCard extends StatelessWidget {
                                   shape: BoxShape.circle),
                             ),
                             const SizedBox(width: 5),
-                            Text(lang.t('সক্রিয়', 'Active'),
+                            Text(
+                                task.isPublished
+                                    ? lang.t('সক্রিয়', 'Active')
+                                    : lang.t('বন্ধ আছে', 'Paused'),
                                 style: const TextStyle(
                                     color: AppColors.green,
                                     fontSize: 12.5,
@@ -388,7 +389,8 @@ class _FeaturedTaskCard extends StatelessWidget {
                         if (task.estimatedMinutes > 0) ...[
                           const SizedBox(height: 3),
                           Text(
-                            lang.t('সহজ • প্রায় ${task.estimatedMinutes} মিনিট',
+                            lang.t(
+                                'সহজ • প্রায় ${task.estimatedMinutes} মিনিট',
                                 'Easy • about ${task.estimatedMinutes} min'),
                             style: const TextStyle(
                                 color: Colors.white70, fontSize: 12.5),
@@ -481,8 +483,8 @@ class _TaskTile extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: GlassCard(
-        onTap: () => Navigator.of(context).push(MaterialPageRoute(
-            builder: (_) => TaskDetailsScreen(task: task))),
+        onTap: () => Navigator.of(context).push(
+            MaterialPageRoute(builder: (_) => TaskDetailsScreen(task: task))),
         child: Row(
           children: [
             IconTile(
@@ -516,8 +518,7 @@ class _TaskTile extends StatelessWidget {
                             size: 14, color: AppColors.textMuted),
                         const SizedBox(width: 3),
                         Text('~ ${task.estimatedMinutes} মিনিট',
-                            style:
-                                const TextStyle(color: AppColors.textMuted)),
+                            style: const TextStyle(color: AppColors.textMuted)),
                       ],
                     ],
                   ),
@@ -527,10 +528,10 @@ class _TaskTile extends StatelessWidget {
             if (task.myStatus != null)
               StatusPill(
                 label: _statusBn(task.myStatus!),
-                color: task.myStatus == 'approved' ||
-                        task.myStatus == 'completed'
-                    ? AppColors.green
-                    : AppColors.orange,
+                color:
+                    task.myStatus == 'approved' || task.myStatus == 'completed'
+                        ? AppColors.green
+                        : AppColors.orange,
               )
             else
               const Icon(Icons.chevron_right, color: AppColors.textMuted),

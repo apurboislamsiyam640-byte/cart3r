@@ -14,6 +14,7 @@ import '../live/live_api.dart';
 import '../live/live_controller.dart';
 import '../live/live_pill.dart';
 import '../live/live_support_screen.dart';
+import '../profile/public_profile_screen.dart';
 import '../services/api_service.dart';
 import '../services/dashboard_voice.dart';
 import '../services/auth_provider.dart';
@@ -33,7 +34,8 @@ import 'tasks_screen.dart';
 import 'wallet_screen.dart';
 
 /// App shell with the premium bottom navigation from the design samples:
-/// Home | Tasks | Feed | Wallet | Profile, the selected item sitting
+/// Home | Tasks | Feed | Messenger | Wallet | Profile (6 tabs), the
+/// selected item sitting
 /// inside a rounded blue→purple gradient pill. The Feed tab exists only
 /// while the owner keeps the community Feed switched on in the Admin
 /// Panel (GET /settings feedEnabled); tabs are tracked by key so hiding
@@ -45,8 +47,21 @@ class MainShell extends StatefulWidget {
   State<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends State<MainShell> {
+class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
   String _selected = 'home';
+
+  /// Messenger segment a push tap asked for + a nonce so the tab
+  /// remounts onto that exact segment (Requests / Friends / Calls).
+  String _messengerSegment = 'chats';
+  int _messengerNonce = 0;
+
+  void _openMessenger(String segment) {
+    setState(() {
+      _selected = 'messenger';
+      _messengerSegment = segment;
+      _messengerNonce++;
+    });
+  }
 
   /// Community Feed on/off from the server settings. Defaults to on
   /// (the server default) until the settings fetch answers.
@@ -61,36 +76,84 @@ class _MainShellState extends State<MainShell> {
   /// screen once, not every poll. Cleared when it stops ringing.
   String? _handledCallId;
 
+  /// Exact push-tap routing (foreground local notification tap,
+  /// background tap and cold-start pending all land here).
   bool _handlePushType(String type, Map<String, dynamic> data) {
     if (!mounted) return false;
     switch (type) {
       case 'direct_message':
+      case 'dm':
+      case 'message':
         final conversationId = data['conversationId']?.toString();
         if (conversationId != null && conversationId.isNotEmpty) {
           Navigator.of(context).push(MaterialPageRoute(
               builder: (_) => DmChatScreen(conversationId: conversationId)));
         } else {
-          // No id in the payload (e.g. cold start): land on the inbox.
-          Navigator.of(context)
-              .push(MaterialPageRoute(builder: (_) => const DmListScreen()));
+          _openMessenger('chats');
+        }
+        return true;
+      case 'friend_request':
+        _openMessenger('requests');
+        return true;
+      case 'friend_accepted':
+      case 'friend':
+        _openMessenger('friends');
+        return true;
+      case 'new_user':
+        // Admin heads-up about a registration: open that user's
+        // profile when the payload names them, else Messenger.
+        final userId =
+            (data['userId'] ?? data['newUserId'] ?? data['id'])?.toString();
+        if (userId != null && userId.isNotEmpty) {
+          openPublicProfile(context,
+              userId: userId, initialName: data['name']?.toString() ?? '');
+        } else {
+          _openMessenger('friends');
+        }
+        return true;
+      case 'call':
+      case 'incoming_call':
+        // Poll right away (and retry briefly — the call row may land
+        // a moment after the push); the poller opens the incoming
+        // screen with its ringtone.
+        _pollLive();
+        for (final delay in const [2, 5]) {
+          Future<void>.delayed(Duration(seconds: delay), () {
+            if (mounted) _pollLive();
+          });
         }
         return true;
       case 'feed':
+      case 'feed_post':
+      case 'feed_comment':
         setState(() => _selected = _feedEnabled ? 'feed' : 'home');
         return true;
+      case 'task':
+      case 'new_task':
+      case 'task_published':
+      case 'submission':
+      case 'task_submission':
+      case 'submission_approved':
+      case 'submission_rejected':
+        setState(() => _selected = 'tasks');
+        return true;
+      case 'wallet':
+      case 'withdraw':
+      case 'withdrawal':
+      case 'payment':
+        setState(() => _selected = 'wallet');
+        return true;
       case 'support':
+      case 'support_message':
         Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const SupportScreen()));
-        return true;
-      case 'call':
-        // The status poll surfaces the incoming-call screen right away.
-        _pollLive();
         return true;
       case 'live_demo':
         Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const DemoWatchScreen()));
         return true;
       case 'group_call':
+      case 'group':
         Navigator.of(context)
             .push(MaterialPageRoute(builder: (_) => const GroupCallScreen()));
         return true;
@@ -100,6 +163,9 @@ class _MainShellState extends State<MainShell> {
             builder: (_) =>
                 isAdmin ? const AdminLiveScreen() : const LiveSupportScreen()));
         return true;
+      case 'broadcast':
+      case 'announcement':
+      case 'notification':
       default:
         Navigator.of(context).push(
             MaterialPageRoute(builder: (_) => const NotificationsScreen()));
@@ -108,7 +174,15 @@ class _MainShellState extends State<MainShell> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && mounted) {
+      UpdateService.checkForceUpdate(context);
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _livePoll?.cancel();
     if (PushNotifications.instance.navigationHandler == _handlePushType) {
       PushNotifications.instance.navigationHandler = null;
@@ -119,6 +193,7 @@ class _MainShellState extends State<MainShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     PushNotifications.instance.navigationHandler = _handlePushType;
     _loadFeedEnabled();
     _pollLive();
@@ -145,6 +220,9 @@ class _MainShellState extends State<MainShell> {
       if (pendingPush != null) {
         _handlePushType(pendingPush.type, pendingPush.data);
       }
+      if (!mounted) return;
+      // Force update blocks everything else until updated.
+      if (await UpdateService.checkForceUpdate(context)) return;
       if (!mounted) return;
       // Each step already fails open on its own; the extra guards here
       // make sure an unexpected throw in one popup can never silently
@@ -312,6 +390,16 @@ class _MainShellState extends State<MainShell> {
           const FeedScreen()
         ),
       (
+        'messenger',
+        Icons.chat_bubble_outline,
+        Icons.chat_bubble,
+        lang.messenger,
+        DmListScreen(
+          key: ValueKey('messenger-$_messengerNonce'),
+          initialSegment: _messengerSegment,
+        )
+      ),
+      (
         'wallet',
         Icons.account_balance_wallet_outlined,
         Icons.account_balance_wallet,
@@ -435,8 +523,10 @@ class _NavItem extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                 color: selected ? Colors.white : AppColors.textMuted,
               ),

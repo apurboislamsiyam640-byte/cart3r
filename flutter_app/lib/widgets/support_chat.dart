@@ -30,8 +30,16 @@ class SupportMessageBubble extends StatelessWidget {
   /// the API call; this widget shows the confirm dialog first.
   final Future<void> Function()? onDelete;
 
+  /// DM threads: label the action/placeholder explicitly as
+  /// delete-for-everyone (the soft delete hides it on BOTH sides).
+  final bool deleteForEveryone;
+
   const SupportMessageBubble(
-      {super.key, required this.message, required this.own, this.onDelete});
+      {super.key,
+      required this.message,
+      required this.own,
+      this.onDelete,
+      this.deleteForEveryone = false});
 
   Future<void> _confirmDelete(
       BuildContext context, LanguageController? lang) async {
@@ -40,17 +48,21 @@ class SupportMessageBubble extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: AppColors.navyCard,
-        title: Text(t('মেসেজ ডিলিট করবেন?', 'Delete this message?')),
+        title: Text(deleteForEveryone
+            ? t('সবার জন্য ডিলিট করবেন?', 'Delete for everyone?')
+            : t('মেসেজ ডিলিট করবেন?', 'Delete this message?')),
         content: Text(t(
-            'মেসেজটি দুই পক্ষের কাছেই "ডিলিট করা হয়েছে" হিসেবে দেখাবে।',
-            'Both sides will see "This message was deleted" in its place.')),
+            'মেসেজটি দুই পক্ষের কাছেই "সবার জন্য ডিলিট করা হয়েছে" হিসেবে দেখাবে — কেউ আর আসল মেসেজটি দেখতে পাবেন না।',
+            'Both sides will see "This message was deleted for everyone" — nobody can see the original anymore.')),
         actions: [
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
               child: Text(t('না', 'No'))),
           ElevatedButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: Text(t('ডিলিট করুন', 'Delete'))),
+              child: Text(deleteForEveryone
+                  ? t('সবার জন্য ডিলিট', 'Delete for everyone')
+                  : t('ডিলিট করুন', 'Delete'))),
         ],
       ),
     );
@@ -62,9 +74,12 @@ class SupportMessageBubble extends StatelessWidget {
     // Parent screens rebuild on language change, so reading the live
     // controller here keeps the placeholder/dialog language correct.
     final lang = LanguageController.instance;
-    final deletedLabel =
-        lang?.t('মেসেজটি ডিলিট করা হয়েছে', 'This message was deleted') ??
-            'মেসেজটি ডিলিট করা হয়েছে';
+    final deletedLabel = deleteForEveryone
+        ? (lang?.t('মেসেজটি সবার জন্য ডিলিট করা হয়েছে',
+                'This message was deleted for everyone') ??
+            'মেসেজটি সবার জন্য ডিলিট করা হয়েছে')
+        : (lang?.t('মেসেজটি ডিলিট করা হয়েছে', 'This message was deleted') ??
+            'মেসেজটি ডিলিট করা হয়েছে');
     return Align(
       alignment: own ? Alignment.centerRight : Alignment.centerLeft,
       child: GestureDetector(

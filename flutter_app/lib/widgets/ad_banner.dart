@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -6,7 +8,55 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../l10n/app_strings.dart';
 import '../models/ads_config.dart';
 import '../services/api_service.dart';
+import '../services/local_store.dart';
 import '../theme/app_theme.dart';
+
+/// Per-device daily banner-impression cap (Admin → Ads → daily limit).
+///
+/// The count lives in [LocalStore] as a date + count pair, so it
+/// survives restarts and resets itself on the next calendar day.
+/// Each FRESH banner mount consumes exactly one impression (rebuilds
+/// of the same mounted banner never recount; leaving and re-entering
+/// a screen, or pull-to-refresh, mounts fresh and counts again).
+/// Limit 0 (or negative) means unlimited and consumes nothing.
+/// Simultaneous mounts are serialized so two banners appearing in the
+/// same frame can never both slip past the last allowed impression.
+class AdDailyLimit {
+  AdDailyLimit._();
+
+  static const _dateKey = 'cart3r_ad_banner_date';
+  static const _countKey = 'cart3r_ad_banner_count';
+  static Future<void> _chain = Future<void>.value();
+
+  /// True when this mount may show (and has consumed one impression).
+  static Future<bool> tryConsume(int limit) {
+    if (limit <= 0) return Future<bool>.value(true);
+    final result = _chain.then((_) => _consume(limit));
+    // Keep the chain alive whatever happens; errors fail open below.
+    _chain = result.then((_) {}, onError: (_) {});
+    return result;
+  }
+
+  static Future<bool> _consume(int limit) async {
+    try {
+      final now = DateTime.now();
+      final today =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      final storedDate = await LocalStore.get(_dateKey);
+      var count = 0;
+      if (storedDate == today) {
+        count = int.tryParse(await LocalStore.get(_countKey) ?? '') ?? 0;
+      }
+      if (count >= limit) return false;
+      await LocalStore.set(_dateKey, today);
+      await LocalStore.set(_countKey, '${count + 1}');
+      return true;
+    } catch (_) {
+      // Storage trouble must never break a screen over an ad.
+      return true;
+    }
+  }
+}
 
 /// A visible banner ad in a fixed slot.
 ///
@@ -20,7 +70,22 @@ class AdBannerWidget extends StatefulWidget {
   /// The pasted ad code (HTML/JS snippet) for this slot.
   final String code;
 
-  const AdBannerWidget({super.key, required this.code});
+  /// Per-device daily impression cap (0 = unlimited). This mount
+  /// consumes one impression; over the cap the slot renders nothing.
+  final int dailyLimit;
+
+  /// Gaps rendered only when the banner actually shows, so a hidden /
+  /// over-limit slot leaves no blank space behind.
+  final double topSpacing;
+  final double bottomSpacing;
+
+  const AdBannerWidget({
+    super.key,
+    required this.code,
+    this.dailyLimit = 0,
+    this.topSpacing = 0,
+    this.bottomSpacing = 0,
+  });
 
   @override
   State<AdBannerWidget> createState() => _AdBannerWidgetState();
@@ -30,11 +95,26 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   WebViewController? _controller;
   bool _failed = false;
 
+  /// Null while the daily-limit check runs (slot stays collapsed so an
+  /// over-limit banner never flashes), then whether this mount may show.
+  bool? _allowed;
+
   @override
   void initState() {
     super.initState();
     final code = widget.code.trim();
-    if (code.isEmpty) return;
+    if (code.isEmpty) {
+      _allowed = false;
+      return;
+    }
+    if (widget.dailyLimit <= 0) {
+      _allowed = true;
+    } else {
+      // Exactly once per fresh mount — initState, never build().
+      AdDailyLimit.tryConsume(widget.dailyLimit).then((ok) {
+        if (mounted) setState(() => _allowed = ok);
+      });
+    }
     final html = '<!doctype html><html><head>'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         '</head><body style="margin:0;display:flex;justify-content:center;'
@@ -85,12 +165,15 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    if (controller == null || _failed) return const SizedBox.shrink();
+    if (controller == null || _failed || _allowed != true) {
+      return const SizedBox.shrink();
+    }
     final lang = context.watch<LanguageController>();
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (widget.topSpacing > 0) SizedBox(height: widget.topSpacing),
         Padding(
           padding: const EdgeInsets.only(left: 2, bottom: 5),
           child: Text(
@@ -111,6 +194,7 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
             child: WebViewWidget(controller: controller),
           ),
         ),
+        if (widget.bottomSpacing > 0) SizedBox(height: widget.bottomSpacing),
       ],
     );
   }
@@ -154,16 +238,15 @@ class _AdSlotBannerState extends State<AdSlotBanner> {
   @override
   Widget build(BuildContext context) {
     final ads = _ads;
-    if (ads == null || !ads.enabled) return const SizedBox.shrink();
-    final code = ads.bannerFor(widget.slot);
-    if (code.trim().isEmpty) return const SizedBox.shrink();
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (widget.topSpacing > 0) SizedBox(height: widget.topSpacing),
-        AdBannerWidget(code: code),
-        const SizedBox(height: 14),
-      ],
+    // Master switch + this section's switch + a code must all be on.
+    if (ads == null || !ads.shouldShow(widget.slot)) {
+      return const SizedBox.shrink();
+    }
+    return AdBannerWidget(
+      code: ads.bannerFor(widget.slot),
+      dailyLimit: ads.dailyLimit,
+      topSpacing: widget.topSpacing,
+      bottomSpacing: 14,
     );
   }
 }

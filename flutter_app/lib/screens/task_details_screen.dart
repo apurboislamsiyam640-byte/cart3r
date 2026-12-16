@@ -10,6 +10,7 @@ import '../models/task_model.dart';
 import '../services/api_service.dart';
 import '../services/sponsored_break.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
 import '../widgets/common_widgets.dart';
 
 /// Task details: instructions, reward, Start (opens the admin-provided
@@ -222,6 +223,9 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
                   style: const TextStyle(color: AppColors.textMuted)),
             ],
             const SizedBox(height: 20),
+            // Visible labeled banner before work starts; collapses
+            // when no code, never blocks the Start button below it.
+            const AdSlotBanner(slot: 'task_details'),
             if (!started)
               GradientButton(
                 label: lang.t('টাস্ক শুরু করুন', 'Start Task'),

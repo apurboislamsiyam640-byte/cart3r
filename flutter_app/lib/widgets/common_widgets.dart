@@ -8,12 +8,14 @@ class GradientScaffold extends StatelessWidget {
   final Widget body;
   final PreferredSizeWidget? appBar;
   final Widget? bottomNavigationBar;
+  final Widget? floatingActionButton;
 
   const GradientScaffold({
     super.key,
     required this.body,
     this.appBar,
     this.bottomNavigationBar,
+    this.floatingActionButton,
   });
 
   @override
@@ -42,6 +44,7 @@ class GradientScaffold extends StatelessWidget {
             appBar: appBar,
             body: body,
             bottomNavigationBar: bottomNavigationBar,
+            floatingActionButton: floatingActionButton,
           ),
         ],
       ),
@@ -101,12 +104,12 @@ class GlassCard extends StatelessWidget {
         color: gradient == null ? Colors.white.withOpacity(0.06) : null,
         borderRadius: BorderRadius.circular(radius),
         border:
-            Border.all(color: borderColor ?? Colors.white.withOpacity(0.14)),
+            Border.all(color: borderColor ?? Colors.white.withOpacity(0.13)),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.35),
-            blurRadius: 18,
-            offset: const Offset(0, 8),
+            color: Colors.black.withOpacity(0.32),
+            blurRadius: 20,
+            offset: const Offset(0, 9),
           ),
         ],
       ),
@@ -165,12 +168,14 @@ class IconTile extends StatelessWidget {
 /// Section title row, e.g. "Quick Actions ......... See All >".
 class SectionHeader extends StatelessWidget {
   final String title;
+  final String? subtitle;
   final String? actionLabel;
   final VoidCallback? onAction;
 
   const SectionHeader({
     super.key,
     required this.title,
+    this.subtitle,
     this.actionLabel,
     this.onAction,
   });
@@ -178,11 +183,35 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
+        Container(
+          width: 4,
+          height: subtitle == null ? 20 : 34,
+          decoration: BoxDecoration(
+            gradient: AppColors.primaryGradient,
+            borderRadius: BorderRadius.circular(999),
+          ),
+        ),
+        const SizedBox(width: 10),
         Expanded(
-          child: Text(title,
-              style:
-                  const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(title,
+                  style: const TextStyle(
+                      fontSize: 16.5,
+                      fontWeight: FontWeight.w800,
+                      height: 1.25)),
+              if (subtitle != null)
+                Text(subtitle!,
+                    style: const TextStyle(
+                        fontSize: 12.5,
+                        color: AppColors.textMuted,
+                        height: 1.35)),
+            ],
+          ),
         ),
         if (actionLabel != null)
           InkWell(
@@ -320,6 +349,7 @@ class Cart3rWordmark extends StatelessWidget {
       textAlign: twoLines ? TextAlign.center : TextAlign.start,
       text: TextSpan(
         style: TextStyle(
+          fontFamily: 'Roboto',
           fontSize: fontSize,
           fontWeight: FontWeight.w900,
           letterSpacing: 0.5,
@@ -337,6 +367,7 @@ class Cart3rWordmark extends StatelessWidget {
               child: Text(
                 'Homework',
                 style: TextStyle(
+                  fontFamily: 'Roboto',
                   fontSize: fontSize,
                   fontWeight: FontWeight.w900,
                   color: Colors.white,
@@ -491,24 +522,44 @@ class StatusPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: color.withOpacity(0.16),
         borderRadius: BorderRadius.circular(999),
         border: Border.all(color: color.withOpacity(0.55)),
       ),
-      child: Text(label,
-          style: TextStyle(
-              color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 7,
+            height: 7,
+            decoration: BoxDecoration(shape: BoxShape.circle, color: color),
+          ),
+          const SizedBox(width: 6),
+          Text(label,
+              style: TextStyle(
+                  color: color, fontSize: 12, fontWeight: FontWeight.w700)),
+        ],
+      ),
     );
   }
 }
 
 void showMessage(BuildContext context, String message, {bool error = false}) {
+  ScaffoldMessenger.of(context).hideCurrentSnackBar();
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
-      content: Text(message),
+      content: Row(
+        children: [
+          Icon(error ? Icons.error_outline : Icons.check_circle_outline,
+              color: error ? Colors.white : AppColors.green, size: 20),
+          const SizedBox(width: 10),
+          Expanded(child: Text(message, style: const TextStyle(height: 1.4))),
+        ],
+      ),
       backgroundColor: error ? AppColors.danger : AppColors.navyCard,
+      duration: Duration(seconds: error ? 4 : 3),
     ),
   );
 }
@@ -534,15 +585,34 @@ class EmptyState extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 52, color: AppColors.textMuted),
-            const SizedBox(height: 12),
+            Container(
+              width: 84,
+              height: 84,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(0.06),
+                border: Border.all(color: Colors.white.withOpacity(0.13)),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.purple.withOpacity(0.25),
+                    blurRadius: 22,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: Icon(icon, size: 38, color: AppColors.textMuted),
+            ),
+            const SizedBox(height: 16),
             Text(message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: AppColors.textMuted)),
+                style: const TextStyle(
+                    color: AppColors.textMuted, fontSize: 14.5, height: 1.5)),
             if (onRetry != null) ...[
-              const SizedBox(height: 14),
-              OutlinedButton(
-                  onPressed: onRetry, child: const Text('আবার চেষ্টা করুন')),
+              const SizedBox(height: 16),
+              OutlinedButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh, size: 18),
+                  label: const Text('আবার চেষ্টা করুন')),
             ],
           ],
         ),
@@ -550,7 +620,6 @@ class EmptyState extends StatelessWidget {
     );
   }
 }
-
 
 /// Tactile press feedback: scales to 0.97 while pressed, springs back.
 /// Transform-only, so text stays sharp and readable.

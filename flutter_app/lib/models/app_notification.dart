@@ -1,10 +1,12 @@
 import 'ads_config.dart';
+import 'browser_config.dart';
 import 'json_num.dart';
 import 'home_layout.dart';
 
 class AppNotification {
   final String id;
-  final String type; // welcome_bonus | new_task | task_approved | task_rejected | referral_bonus | withdrawal_approved | withdrawal_rejected | announcement
+  final String
+      type; // welcome_bonus | new_task | task_approved | task_rejected | referral_bonus | withdrawal_approved | withdrawal_rejected | announcement
   final String title;
   final String body;
   final bool isRead;
@@ -46,12 +48,10 @@ class ReferralInfo {
   });
 
   factory ReferralInfo.fromJson(Map<String, dynamic> json) => ReferralInfo(
-        code: json['code']?.toString() ??
-            json['referralCode']?.toString() ??
-            '',
-        link: json['link']?.toString() ??
-            json['referralLink']?.toString() ??
-            '',
+        code:
+            json['code']?.toString() ?? json['referralCode']?.toString() ?? '',
+        link:
+            json['link']?.toString() ?? json['referralLink']?.toString() ?? '',
         totalReferrals: toIntOrNull(json['totalReferrals']) ?? 0,
         totalBonus: toDoubleOrNull(json['totalBonus']) ??
             toDoubleOrNull(json['totalReferralEarnings']) ??
@@ -130,6 +130,9 @@ class AppSettings {
   /// `ads` and edited in the Admin Panel. See models/ads_config.dart.
   final AdsConfig ads;
 
+  /// In-app Browser section (Admin Panel → ব্রাউজার সেকশন).
+  final BrowserConfig browser;
+
   const AppSettings({
     this.minWithdraw = 200,
     this.welcomeBonus = 50,
@@ -145,7 +148,8 @@ class AppSettings {
     this.latestVersionCode = 0,
     this.latestVersionName = '',
     this.updateUrl = '',
-    this.updateMessage = 'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।',
+    this.updateMessage =
+        'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।',
     this.forceUpdate = false,
     this.homeLayout = const [],
     this.telegramGateEnabled = true,
@@ -156,6 +160,7 @@ class AppSettings {
     this.feedMaxPostsPerDay = 5,
     this.appLanguage = 'en',
     this.ads = const AdsConfig(),
+    this.browser = const BrowserConfig(),
   });
 
   factory AppSettings.fromJson(Map<String, dynamic> json) {
@@ -176,10 +181,9 @@ class AppSettings {
       minWithdraw: money('minWithdraw', 'min_withdraw_paisa', 200),
       welcomeBonus: money('welcomeBonus', 'welcome_bonus_paisa', 50),
       referralBonus: money('referralBonus', 'referral_bonus_paisa', 20),
-      minReferralsForWithdraw:
-          toIntOrNull(j['minReferralsForWithdraw']) ??
-              toIntOrNull(j['min_referrals_for_withdraw']) ??
-              3,
+      minReferralsForWithdraw: toIntOrNull(j['minReferralsForWithdraw']) ??
+          toIntOrNull(j['min_referrals_for_withdraw']) ??
+          3,
       dailyBonus: toDoubleOrNull(j['dailyBonus']) ??
           (toDoubleOrNull(j['daily_bonus_paisa']) != null
               ? (toDoubleOrNull(j['daily_bonus_paisa']) ?? 0) / 100
@@ -188,15 +192,13 @@ class AppSettings {
       appNoticeText: text('appNoticeText', 'app_notice_text', ''),
       supportWhatsapp: text('supportWhatsapp', 'support_whatsapp', ''),
       supportTelegram: text('supportTelegram', 'support_telegram', ''),
-      comingSoonText:
-          text('comingSoonText', 'coming_soon_text', 'শীঘ্রই আসছে'),
+      comingSoonText: text('comingSoonText', 'coming_soon_text', 'শীঘ্রই আসছে'),
       activeTaskCategory:
           text('activeTaskCategory', 'active_task_category', 'data_entry'),
       latestVersionCode: toIntOrNull(j['latestVersionCode']) ??
           toIntOrNull(j['latest_version_code']) ??
           0,
-      latestVersionName:
-          text('latestVersionName', 'latest_version_name', ''),
+      latestVersionName: text('latestVersionName', 'latest_version_name', ''),
       updateUrl: text('updateUrl', 'update_url', ''),
       updateMessage: text('updateMessage', 'update_message',
           'নতুন আপডেট এসেছে! আরও ভালো অভিজ্ঞতার জন্য এখনই আপডেট করুন।'),
@@ -221,10 +223,17 @@ class AppSettings {
       feedMaxPostsPerDay: toIntOrNull(j['feedMaxPostsPerDay']) ??
           toIntOrNull(j['feed_max_posts_per_day']) ??
           5,
-      appLanguage: text('appLanguage', 'app_language', 'en') == 'bn'
-          ? 'bn'
-          : 'en',
+      appLanguage:
+          text('appLanguage', 'app_language', 'en') == 'bn' ? 'bn' : 'en',
       ads: AdsConfig.fromJson(j['ads']),
+      browser: j['browser'] is Map
+          ? BrowserConfig.fromJson(j['browser'])
+          : BrowserConfig(
+              enabled: j['browser_enabled'] == true ||
+                  j['browser_enabled']?.toString() == 'true',
+              url: j['browser_url']?.toString() ?? '',
+              title: j['browser_title']?.toString() ?? '',
+            ),
     );
   }
 }

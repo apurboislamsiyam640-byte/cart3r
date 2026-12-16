@@ -423,8 +423,18 @@ class FadeSlidePageTransitionsBuilder extends PageTransitionsBuilder {
 class AppTheme {
   AppTheme._();
 
+  /// One consistent design system for EVERY screen (user + admin):
+  /// readable text scale, 16px-radius inputs/buttons, glassy dialogs
+  /// and sheets, themed switches/chips/dividers — so a screen that
+  /// only uses stock Material widgets still matches the custom ones.
   static ThemeData get dark {
     final base = ThemeData.dark(useMaterial3: true);
+    final radius = BorderRadius.circular(16);
+    OutlineInputBorder inputBorder(Color color, [double width = 1]) =>
+        OutlineInputBorder(
+          borderRadius: radius,
+          borderSide: BorderSide(color: color, width: width),
+        );
     return base.copyWith(
       scaffoldBackgroundColor: AppColors.navy,
       colorScheme: ColorScheme.dark(
@@ -435,10 +445,27 @@ class AppTheme {
         onPrimary: Colors.white,
         onSurface: AppColors.textPrimary,
       ),
-      textTheme: base.textTheme.apply(
-        bodyColor: AppColors.textPrimary,
-        displayColor: AppColors.textPrimary,
-      ),
+      textTheme: base.textTheme
+          .apply(
+            bodyColor: AppColors.textPrimary,
+            displayColor: AppColors.textPrimary,
+          )
+          .copyWith(
+            headlineSmall: const TextStyle(
+                fontSize: 22, fontWeight: FontWeight.w800, height: 1.25),
+            titleLarge: const TextStyle(
+                fontSize: 19, fontWeight: FontWeight.w800, height: 1.3),
+            titleMedium: const TextStyle(
+                fontSize: 16, fontWeight: FontWeight.w700, height: 1.35),
+            titleSmall: const TextStyle(
+                fontSize: 14, fontWeight: FontWeight.w700, height: 1.35),
+            bodyLarge: const TextStyle(fontSize: 15.5, height: 1.45),
+            bodyMedium: const TextStyle(fontSize: 14.5, height: 1.45),
+            bodySmall: const TextStyle(
+                fontSize: 12.5, height: 1.4, color: AppColors.textMuted),
+            labelLarge:
+                const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: FadeSlidePageTransitionsBuilder(),
@@ -446,40 +473,130 @@ class AppTheme {
       ),
       appBarTheme: const AppBarTheme(
         backgroundColor: Colors.transparent,
+        surfaceTintColor: Colors.transparent,
+        scrolledUnderElevation: 0,
         elevation: 0,
         foregroundColor: AppColors.textPrimary,
         centerTitle: true,
         titleTextStyle: TextStyle(
           color: AppColors.textPrimary,
-          fontSize: 19,
-          fontWeight: FontWeight.w700,
+          fontSize: 18.5,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.2,
         ),
+      ),
+      iconTheme: const IconThemeData(color: AppColors.textPrimary, size: 22),
+      dividerTheme: DividerThemeData(
+        color: Colors.white.withOpacity(0.10),
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: const ListTileThemeData(
+        contentPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        titleTextStyle:
+            TextStyle(fontSize: 15, fontWeight: FontWeight.w600, height: 1.35),
+        subtitleTextStyle:
+            TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4),
+        shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(16))),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: Colors.white.withOpacity(0.06),
-        hintStyle: const TextStyle(color: AppColors.textMuted),
+        hintStyle: const TextStyle(color: AppColors.textMuted, fontSize: 14),
         labelStyle: const TextStyle(color: AppColors.textMuted),
+        helperStyle: const TextStyle(color: AppColors.textMuted, height: 1.4),
+        errorStyle: const TextStyle(color: AppColors.danger, height: 1.4),
+        prefixIconColor: AppColors.textMuted,
+        suffixIconColor: AppColors.textMuted,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+            const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+        border: inputBorder(Colors.white.withOpacity(0.12)),
+        enabledBorder: inputBorder(Colors.white.withOpacity(0.12)),
+        focusedBorder: inputBorder(AppColors.electricBlue, 1.6),
+        errorBorder: inputBorder(AppColors.danger.withOpacity(0.7)),
+        focusedErrorBorder: inputBorder(AppColors.danger, 1.6),
+        disabledBorder: inputBorder(Colors.white.withOpacity(0.06)),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppColors.electricBlue,
+          foregroundColor: Colors.white,
+          elevation: 0,
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 13),
+          textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: radius),
         ),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: Colors.white.withOpacity(0.12)),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          foregroundColor: AppColors.textPrimary,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          textStyle:
+              const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+          side: BorderSide(color: Colors.white.withOpacity(0.28)),
+          shape: RoundedRectangleBorder(borderRadius: radius),
         ),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: AppColors.electricBlue, width: 1.6),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          foregroundColor: AppColors.electricBlue,
+          textStyle:
+              const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
+          shape: RoundedRectangleBorder(borderRadius: radius),
         ),
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: Colors.white.withOpacity(0.07),
+        selectedColor: AppColors.electricBlue.withOpacity(0.85),
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700),
+        side: BorderSide(color: Colors.white.withOpacity(0.16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+      ),
+      switchTheme: SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? Colors.white
+                : AppColors.textMuted),
+        trackColor: WidgetStateProperty.resolveWith((states) =>
+            states.contains(WidgetState.selected)
+                ? AppColors.electricBlue.withOpacity(0.75)
+                : Colors.white.withOpacity(0.14)),
+        trackOutlineColor:
+            WidgetStateProperty.all(Colors.white.withOpacity(0.18)),
+      ),
+      dialogTheme: DialogTheme(
+        backgroundColor: AppColors.navyCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        titleTextStyle: const TextStyle(
+            fontSize: 17.5, fontWeight: FontWeight.w800, height: 1.35),
+        contentTextStyle: const TextStyle(fontSize: 14.5, height: 1.5),
+      ),
+      bottomSheetTheme: BottomSheetThemeData(
+        backgroundColor: AppColors.navyCard,
+        surfaceTintColor: Colors.transparent,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: AppColors.navyCard,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600),
+      ),
+      progressIndicatorTheme: ProgressIndicatorThemeData(
+        color: AppColors.electricBlue,
+        linearTrackColor: Colors.white.withOpacity(0.12),
+        circularTrackColor: Colors.white.withOpacity(0.12),
       ),
       snackBarTheme: SnackBarThemeData(
         backgroundColor: AppColors.navyCard,
-        contentTextStyle: const TextStyle(color: AppColors.textPrimary),
+        contentTextStyle:
+            const TextStyle(color: AppColors.textPrimary, height: 1.4),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       bottomNavigationBarTheme: BottomNavigationBarThemeData(
         backgroundColor: AppColors.navBackground,

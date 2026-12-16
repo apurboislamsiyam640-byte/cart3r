@@ -11,6 +11,7 @@ import '../widgets/fade_slide_in.dart';
 import 'call_screen.dart';
 import 'live_api.dart';
 import 'live_controller.dart';
+import 'ringtone.dart';
 
 /// Incoming 1-1 call (from the admin or any other user). Pushed by
 /// the shell poller (once
@@ -24,22 +25,45 @@ class IncomingCallScreen extends StatefulWidget {
   State<IncomingCallScreen> createState() => _IncomingCallScreenState();
 }
 
-class _IncomingCallScreenState extends State<IncomingCallScreen> {
+class _IncomingCallScreenState extends State<IncomingCallScreen>
+    with SingleTickerProviderStateMixin {
   Timer? _poll;
+  Timer? _timeout;
   bool _busy = false;
   bool _done = false;
+  late final AnimationController _pulse;
 
   LiveApi get _api => LiveApi(context.read<ApiService>());
 
   @override
   void initState() {
     super.initState();
+    _pulse = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1400))
+      ..repeat(reverse: true);
+    // Real ringtone loop + haptic pulses while ringing.
+    CallTones.instance.startRingtone();
     _poll = Timer.periodic(const Duration(seconds: 4), (_) => _check());
+    // Nobody rings forever: after 60s the call is treated as missed
+    // locally too (the server marks it missed on its own schedule).
+    _timeout = Timer(const Duration(seconds: 60), () {
+      if (!mounted || _busy || _done) return;
+      _done = true;
+      CallTones.instance.stop();
+      final lang = context.read<LanguageController>();
+      showMessage(
+          context, lang.t('কলটি আর নেই।', 'The call is no longer ringing.'));
+      Navigator.of(context).maybePop();
+    });
   }
 
   @override
   void dispose() {
     _poll?.cancel();
+    _timeout?.cancel();
+    _pulse.dispose();
+    // Covers every exit path (accept, decline, timeout, back, gone).
+    CallTones.instance.stop();
     super.dispose();
   }
 
@@ -51,6 +75,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       final incoming = status.incomingCall;
       if (incoming == null || incoming.id != widget.call.id) {
         _done = true;
+        CallTones.instance.stop();
         final lang = context.read<LanguageController>();
         showMessage(
             context, lang.t('কলটি আর নেই।', 'The call is no longer ringing.'));
@@ -77,6 +102,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       return;
     }
     setState(() => _busy = true);
+    // Stop ringing the moment the user answers.
+    CallTones.instance.stop();
     var accepted = false;
     try {
       final join = await _api.acceptCall(widget.call.id);
@@ -141,6 +168,8 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
       if (mounted) {
         setState(() => _busy = false);
         showMessage(context, liveErrorMessage(e, lang), error: true);
+        // Still on the ringing screen: ring again.
+        if (!_done) CallTones.instance.startRingtone();
       }
     }
   }
@@ -149,6 +178,7 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
     if (_busy) return;
     setState(() => _busy = true);
     _done = true;
+    CallTones.instance.stop();
     try {
       await _api.declineCall(widget.call.id);
     } catch (_) {
@@ -171,27 +201,46 @@ class _IncomingCallScreenState extends State<IncomingCallScreen> {
               FadeSlideIn(
                 child: Column(
                   children: [
-                    Container(
-                      width: 112,
-                      height: 112,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: AppColors.primaryGradient,
-                        boxShadow: [
-                          BoxShadow(
-                            color: AppColors.purple.withOpacity(0.55),
-                            blurRadius: 30,
-                            spreadRadius: 4,
+                    AnimatedBuilder(
+                      animation: _pulse,
+                      builder: (context, child) {
+                        final t = Curves.easeInOut.transform(_pulse.value);
+                        return Container(
+                          width: 112 + 26 * t,
+                          height: 112 + 26 * t,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                                color: AppColors.purpleBright
+                                    .withOpacity(0.55 * (1 - t)),
+                                width: 2.5),
                           ),
-                        ],
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        name.trim().isEmpty
-                            ? 'A'
-                            : name.trim()[0].toUpperCase(),
-                        style: const TextStyle(
-                            fontSize: 46, fontWeight: FontWeight.w900),
+                          alignment: Alignment.center,
+                          child: child,
+                        );
+                      },
+                      child: Container(
+                        width: 112,
+                        height: 112,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: AppColors.primaryGradient,
+                          boxShadow: [
+                            BoxShadow(
+                              color: AppColors.purple.withOpacity(0.55),
+                              blurRadius: 30,
+                              spreadRadius: 4,
+                            ),
+                          ],
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          name.trim().isEmpty
+                              ? 'A'
+                              : name.trim()[0].toUpperCase(),
+                          style: const TextStyle(
+                              fontSize: 46, fontWeight: FontWeight.w900),
+                        ),
                       ),
                     ),
                     const SizedBox(height: 20),

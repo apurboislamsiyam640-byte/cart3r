@@ -25,6 +25,34 @@ class UpdateService {
   UpdateService._();
 
   static bool _checkedThisLaunch = false;
+  static bool _forceScreenOpen = false;
+
+  /// Force-update gate: when Admin set Latest higher + force on, old
+  /// versions are blocked by a full-screen update screen until updated.
+  /// Checked on launch and on resume. Returns true when blocked.
+  /// Offline/server error never blocks (fail open, retry on resume).
+  static Future<bool> checkForceUpdate(BuildContext context) async {
+    if (_forceScreenOpen) return true;
+    final AppSettings settings;
+    try {
+      settings = await context.read<ApiService>().settings();
+    } catch (_) {
+      return false;
+    }
+    if (!context.mounted) return false;
+    if (!settings.forceUpdate ||
+        settings.latestVersionCode <= AppConfig.appVersionCode ||
+        settings.updateUrl.isEmpty) {
+      return false;
+    }
+    _forceScreenOpen = true;
+    await Navigator.of(context).push(MaterialPageRoute(
+      fullscreenDialog: true,
+      builder: (_) => _ForceUpdateScreen(settings: settings),
+    ));
+    _forceScreenOpen = false;
+    return true;
+  }
 
   /// Checks for an update and shows the popup if one is available.
   /// Safe to call on every MainShell creation: it runs at most once per
@@ -160,6 +188,68 @@ class UpdateService {
         error: true,
       );
     }
+  }
+}
+
+
+/// Full-screen force-update block: no back, no dismiss — download and
+/// install the new version to continue.
+class _ForceUpdateScreen extends StatelessWidget {
+  final AppSettings settings;
+  const _ForceUpdateScreen({required this.settings});
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = context.watch<LanguageController>();
+    final message = settings.updateMessage.trim().isNotEmpty
+        ? settings.updateMessage.trim()
+        : lang.t('নতুন আপডেট এসেছে। চালিয়ে যেতে আপডেট করুন।',
+            'A new update is available. Please update to continue.');
+    return PopScope(
+      canPop: false,
+      child: GradientScaffold(
+        body: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Icon(Icons.system_update,
+                    size: 72, color: AppColors.electricBlue),
+                const SizedBox(height: 20),
+                Text(lang.t('আপডেট প্রয়োজন', 'Update Required'),
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                        fontSize: 24, fontWeight: FontWeight.w900)),
+                const SizedBox(height: 12),
+                Text(message,
+                    textAlign: TextAlign.center,
+                    style:
+                        const TextStyle(color: AppColors.textMuted, height: 1.5)),
+                if (settings.latestVersionName.isNotEmpty) ...[
+                  const SizedBox(height: 14),
+                  Center(
+                    child: StatusPill(
+                      label:
+                          '${lang.t('নতুন ভার্সন', 'New version')}: ${settings.latestVersionName}',
+                      color: AppColors.electricBlue,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 28),
+                GradientButton(
+                  label: lang.t('এখনই আপডেট করুন', 'Update Now'),
+                  icon: Icons.download,
+                  onPressed: () =>
+                      UpdateService._downloadAndInstall(context, settings.updateUrl),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 

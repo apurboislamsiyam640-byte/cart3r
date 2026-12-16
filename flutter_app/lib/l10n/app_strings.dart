@@ -101,6 +101,7 @@ class LanguageController extends ChangeNotifier {
   String get home => t('হোম', 'Home');
   String get tasks => t('টাস্ক', 'Tasks');
   String get feed => t('ফিড', 'Feed');
+  String get messenger => t('মেসেঞ্জার', 'Messenger');
   String get wallet => t('ওয়ালেট', 'Wallet');
   String get profile => t('প্রোফাইল', 'Profile');
   String get settings => t('সেটিংস', 'Settings');

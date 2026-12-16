@@ -90,6 +90,13 @@ class AppTask {
   /// Optional task image (base64 JPEG) attached by the admin.
   final String? imageData;
 
+  /// Publication state from the server ('published'/'active' = live,
+  /// 'draft'/'paused'/… = not live). '' when the payload omits it —
+  /// then the task is treated as live, as before.
+  final String status;
+
+  final DateTime? createdAt;
+
   const AppTask({
     required this.id,
     required this.title,
@@ -103,9 +110,45 @@ class AppTask {
     this.category = TaskCategory.dataEntry,
     this.myStatus,
     this.imageData,
+    this.status = '',
+    this.createdAt,
   });
 
   bool get hasImage => imageData != null && imageData!.isNotEmpty;
+
+  /// Published/active tasks sort above everything else.
+  bool get isPublished =>
+      status.isEmpty ||
+      status == 'published' ||
+      status == 'active' ||
+      status == 'live';
+
+  /// Sort rank: live & not-yet-done first, then live done, then
+  /// unpublished/paused last. Stable within a rank (newest first).
+  int get sortRank {
+    final done = myStatus == 'submitted' ||
+        myStatus == 'approved' ||
+        myStatus == 'completed';
+    if (isPublished && !done) return 0;
+    if (isPublished) return 1;
+    return 2;
+  }
+
+  /// Active/published first, then the rest; newest first inside a rank.
+  static List<AppTask> sortedActiveFirst(List<AppTask> tasks) {
+    final indexed = tasks.indexed.toList();
+    indexed.sort((a, b) {
+      final rank = a.$2.sortRank.compareTo(b.$2.sortRank);
+      if (rank != 0) return rank;
+      final ad = a.$2.createdAt, bd = b.$2.createdAt;
+      if (ad != null && bd != null) {
+        final byDate = bd.compareTo(ad);
+        if (byDate != 0) return byDate;
+      }
+      return a.$1.compareTo(b.$1); // stable: keep server order
+    });
+    return [for (final e in indexed) e.$2];
+  }
 
   factory AppTask.fromJson(Map<String, dynamic> json) => AppTask(
         id: json['id']?.toString() ?? '',
@@ -128,5 +171,19 @@ class AppTask {
         category: TaskCategoryX.fromApi(json['category']?.toString()),
         myStatus: json['myStatus']?.toString(),
         imageData: (json['imageData'] ?? json['image_data'])?.toString(),
+        status: (json['status'] ??
+                json['state'] ??
+                (json['isPublished'] == true || json['published'] == true
+                    ? 'published'
+                    : json['isActive'] == true
+                        ? 'active'
+                        : ''))
+            .toString()
+            .toLowerCase(),
+        createdAt: json['createdAt'] != null
+            ? DateTime.tryParse(json['createdAt'].toString())
+            : (json['created_at'] != null
+                ? DateTime.tryParse(json['created_at'].toString())
+                : null),
       );
 }

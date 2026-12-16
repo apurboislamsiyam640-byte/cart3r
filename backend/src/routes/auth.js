@@ -7,6 +7,7 @@ const { signToken, requireAuth } = require('../middleware/auth');
 const { requireFields, isEmail, fail, referralCodeFor, txRef, sha256, audit, userView } = require('../utils');
 const { createNotification } = require('../services/notifications');
 const telegram = require('../services/telegram');
+const { sendPushToUsers } = require('../services/push');
 const mailer = require('../services/mailer');
 const config = require('../config');
 
@@ -102,6 +103,34 @@ router.post('/register', async (req, res, next) => {
 
     await telegram.notifyAdmin(telegram.events.newRegistration(newUser)).catch(() => {});
     if (flaggedReferral) await telegram.notifyAdmin(telegram.events.referralFlagged(flaggedReferral)).catch(() => {});
+    // Announce the new user to everyone else (v1.3.6): one in-app
+    // notification row per OTHER active user (bulk INSERT..SELECT on
+    // notifications(user_id,type,title,body,data)) plus an FCM push to
+    // exactly those users, data {type:'new_user', userId}. AWAITED —
+    // serverless freeze would kill a fire-and-forget send — but wrapped
+    // so it can NEVER fail the registration, which is already committed.
+    try {
+      const title = 'নতুন ইউজার যোগ দিয়েছে / New user joined';
+      const body = `${newUser.full_name} অ্যাপে যোগ দিয়েছেন / ${newUser.full_name} joined the app`;
+      const data = {
+        userId: newUser.id,
+        userNo: newUser.user_no == null ? null : Number(newUser.user_no),
+      };
+      const { rows: recipients } = await pool.query(
+        `INSERT INTO notifications(user_id, type, title, body, data)
+         SELECT id, 'new_user', $2, $3, $4::jsonb
+           FROM users WHERE id <> $1 AND status = 'active'
+         RETURNING user_id`,
+        [newUser.id, title, body, JSON.stringify(data)]
+      );
+      await sendPushToUsers(recipients.map((r) => r.user_id), {
+        title,
+        body,
+        data: { type: 'new_user', userId: newUser.id },
+      });
+    } catch (err) {
+      console.error(`[auth] new-user announcement failed: ${err && err.message ? err.message : 'unknown error'}`);
+    }
     res.status(201).json({ token: signToken(newUser), user: userView(newUser) });
   } catch (err) { next(err); }
 });

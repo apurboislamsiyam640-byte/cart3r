@@ -24,6 +24,7 @@ const { sendPushToUsers, sendPushToAll } = require('../services/push');
 //                GET  /api/live/demo | /group        (subscribe-only token)
 //                POST /api/live/call {userId, video}
 //                GET  /api/live/call/incoming
+//                GET  /api/live/call/history
 //                POST /api/live/call/:id/accept|decline|end
 //                GET  /api/live/call/:id
 //   admin side — GET  /api/admin/live/support
@@ -383,6 +384,56 @@ router.get('/call/incoming', asyncRoute(async (req, res) => {
           adminName: call.caller_name,
         }
       : null,
+  });
+}));
+
+// My call history, latest 100, newest first. Registered BEFORE
+// GET /call/:id below so 'history' is never read as a call id (same
+// reason /call/incoming sits above it). The other party is a safe
+// view only ({id,name,userNo,avatarData}); durationSec is answered
+// talk time (0 when never answered; still-running calls count up to
+// now). expireStale first so a stale ringing call shows as missed.
+router.get('/call/history', asyncRoute(async (req, res) => {
+  await expireStale();
+  const { rows } = await pool.query(
+    `SELECT c.id, c.caller_id, c.callee_id, c.status, c.video,
+            c.created_at, c.answered_at, c.ended_at,
+            u.id AS other_id, u.full_name AS other_name,
+            u.user_no AS other_user_no, pr.avatar_data AS other_avatar_data
+       FROM live_calls c
+       JOIN users u ON u.id = CASE WHEN c.caller_id=$1
+                                    THEN c.callee_id ELSE c.caller_id END
+       LEFT JOIN user_profiles pr ON pr.user_id = u.id
+      WHERE c.caller_id=$1 OR c.callee_id=$1
+      ORDER BY c.created_at DESC, c.id DESC
+      LIMIT 100`,
+    [req.user.id]
+  );
+  res.json({
+    calls: rows.map((r) => {
+      const answeredAt = r.answered_at ? new Date(r.answered_at) : null;
+      const endedAt = r.ended_at ? new Date(r.ended_at) : null;
+      const durationSec = answeredAt
+        ? Math.max(0, Math.floor(((endedAt || new Date()) - answeredAt) / 1000))
+        : 0;
+      return {
+        id: r.id,
+        other: {
+          id: r.other_id,
+          name: r.other_name,
+          // user_no is BIGINT: node-pg returns a string; app needs a number.
+          userNo: r.other_user_no == null ? null : Number(r.other_user_no),
+          avatarData: r.other_avatar_data ?? null,
+        },
+        direction: r.caller_id === req.user.id ? 'outgoing' : 'incoming',
+        video: r.video === true,
+        status: r.status,
+        createdAt: r.created_at,
+        answeredAt: r.answered_at,
+        endedAt: r.ended_at,
+        durationSec,
+      };
+    }),
   });
 }));
 

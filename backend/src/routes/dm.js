@@ -126,7 +126,7 @@ async function fetchSafeUser(userId) {
  */
 async function requireConversation(conversationId, meId) {
   const { rows } = await pool.query(
-    `SELECT c.id, c.user_a, c.user_b, c.created_at, c.last_message_at,
+    `SELECT c.id AS conversation_id, c.user_a, c.user_b, c.created_at, c.last_message_at,
             ${SAFE_USER_COLS},
             EXISTS (SELECT 1 FROM user_blocks b
                      WHERE b.blocker_id=$2 AND b.blocked_id=u.id) AS blocked_by_me,
@@ -142,7 +142,7 @@ async function requireConversation(conversationId, meId) {
   const r = rows[0];
   if (r.user_a !== meId && r.user_b !== meId) throw fail(403, 'Not a participant');
   return {
-    id: r.id,
+    id: r.conversation_id,
     userA: r.user_a,
     userB: r.user_b,
     createdAt: r.created_at,
@@ -167,7 +167,7 @@ router.use(requireAuth);
 // no messages yet sort after active ones, newest first.
 router.get('/conversations', asyncRoute(async (req, res) => {
   const { rows } = await pool.query(
-    `SELECT c.id, c.created_at, c.last_message_at,
+    `SELECT c.id AS conversation_id, c.created_at, c.last_message_at,
             ${SAFE_USER_COLS},
             lm.text AS last_text, lm.image_data AS last_image_data,
             lm.sender_id AS last_sender_id, lm.created_at AS last_created_at,
@@ -196,7 +196,7 @@ router.get('/conversations', asyncRoute(async (req, res) => {
     conversations: rows.map((r) => {
       const deleted = r.last_is_deleted === true;
       return {
-        id: r.id,
+        id: r.conversation_id,
         other: safeUserView(r),
         lastMessage: r.last_created_at
           ? {
@@ -392,6 +392,283 @@ router.get('/blocked', asyncRoute(async (req, res) => {
     [req.user.id]
   );
   res.json({ users: rows.map(safeUserView) });
+}));
+
+// ---------------------------------------------------------------- friends
+// Friend requests + friendships (v1.3.6), backed by friend_requests:
+// an 'accepted' row (either direction) IS the friendship. At most one
+// row per unordered pair is kept by this API: a rejected row is revived
+// (and flipped if needed) on a retry, and requesting someone who has
+// already requested me auto-accepts their pending request. Other users
+// are only ever exposed as safeUserView. Pushes are AWAITED (serverless
+// freeze) and never fail the request (push.js itself never throws).
+
+function friendRequestView(r) {
+  return {
+    id: r.id,
+    status: r.status,
+    createdAt: r.created_at,
+    respondedAt: r.responded_at ?? null,
+  };
+}
+
+async function pushFriend(userId, { title, body, data }) {
+  await sendPushToUsers([userId], { title, body, data }).catch(() => {});
+}
+
+// My friends + pending requests both ways, newest first.
+router.get('/friends', asyncRoute(async (req, res) => {
+  const me = req.user.id;
+  const [friends, incoming, outgoing] = await Promise.all([
+    pool.query(
+      `SELECT ${SAFE_USER_COLS},
+              COALESCE(fr.responded_at, fr.created_at) AS since
+         FROM friend_requests fr
+         JOIN users u ON u.id = CASE WHEN fr.requester_id=$1
+                                     THEN fr.addressee_id ELSE fr.requester_id END
+         LEFT JOIN user_profiles pr ON pr.user_id = u.id
+        WHERE fr.status='accepted'
+          AND (fr.requester_id=$1 OR fr.addressee_id=$1)
+        ORDER BY since DESC`,
+      [me]
+    ),
+    pool.query(
+      `SELECT fr.id AS request_id, fr.created_at, ${SAFE_USER_COLS}
+         FROM friend_requests fr
+         JOIN users u ON u.id = fr.requester_id
+         LEFT JOIN user_profiles pr ON pr.user_id = u.id
+        WHERE fr.status='pending' AND fr.addressee_id=$1
+        ORDER BY fr.created_at DESC`,
+      [me]
+    ),
+    pool.query(
+      `SELECT fr.id AS request_id, fr.created_at, ${SAFE_USER_COLS}
+         FROM friend_requests fr
+         JOIN users u ON u.id = fr.addressee_id
+         LEFT JOIN user_profiles pr ON pr.user_id = u.id
+        WHERE fr.status='pending' AND fr.requester_id=$1
+        ORDER BY fr.created_at DESC`,
+      [me]
+    ),
+  ]);
+  res.json({
+    friends: friends.rows.map((r) => ({ ...safeUserView(r), since: r.since })),
+    incoming: incoming.rows.map((r) => ({
+      id: r.request_id, from: safeUserView(r), createdAt: r.created_at,
+    })),
+    outgoing: outgoing.rows.map((r) => ({
+      id: r.request_id, to: safeUserView(r), createdAt: r.created_at,
+    })),
+  });
+}));
+
+// Send a friend request. Already friends -> 409; a pending request
+// from them to me auto-accepts; my own pending request is returned
+// as-is (idempotent, no duplicate push); a rejected row is revived.
+router.post('/friends/request', asyncRoute(async (req, res) => {
+  const userId = requireUuid((req.body || {}).userId, 'User');
+  if (userId === req.user.id) throw fail(400, 'Cannot send a friend request to yourself');
+  await requireTargetUser(userId); // 404 unknown / 400 banned
+  await assertNotBlocked(req.user.id, userId); // 403 {blocked:true}
+
+  const { rows: existing } = await pool.query(
+    `SELECT * FROM friend_requests
+      WHERE (requester_id=$1 AND addressee_id=$2)
+         OR (requester_id=$2 AND addressee_id=$1)`,
+    [req.user.id, userId]
+  );
+  if (existing.some((r) => r.status === 'accepted')) {
+    throw fail(409, 'Already friends');
+  }
+  const reversePending = existing.find(
+    (r) => r.status === 'pending' && r.requester_id === userId
+  );
+  if (reversePending) {
+    const { rows } = await pool.query(
+      `UPDATE friend_requests SET status='accepted', responded_at=now()
+        WHERE id=$1 AND status='pending' RETURNING *`,
+      [reversePending.id]
+    );
+    let row = rows[0];
+    if (!row) {
+      // Lost a race (e.g. my own duplicate tap accepted it first):
+      // proceed only if it really is accepted now.
+      const { rows: again } = await pool.query(
+        'SELECT * FROM friend_requests WHERE id=$1', [reversePending.id]
+      );
+      if (!again.length || again[0].status !== 'accepted') {
+        throw fail(409, 'Friend request changed, please retry');
+      }
+      row = again[0];
+    }
+    // Drop any duplicate pending row of mine (race artifact) so the
+    // pair keeps exactly one row.
+    await pool.query(
+      `DELETE FROM friend_requests
+        WHERE requester_id=$1 AND addressee_id=$2 AND status='pending'`,
+      [req.user.id, userId]
+    );
+    await pushFriend(userId, {
+      title: 'বন্ধু অনুরোধ গৃহীত / Friend request accepted',
+      body: `${req.user.full_name} আপনার বন্ধু অনুরোধ গ্রহণ করেছেন / ${req.user.full_name} accepted your friend request`,
+      data: { type: 'friend_accepted', requestId: row.id, userId: req.user.id },
+    });
+    return res.json({
+      ok: true,
+      status: 'accepted',
+      autoAccepted: true,
+      request: friendRequestView(row),
+      friend: await fetchSafeUser(userId),
+    });
+  }
+  const myPending = existing.find(
+    (r) => r.status === 'pending' && r.requester_id === req.user.id
+  );
+  if (myPending) {
+    return res.json({
+      ok: true,
+      status: 'pending',
+      alreadyRequested: true,
+      request: friendRequestView(myPending),
+      to: await fetchSafeUser(userId),
+    });
+  }
+
+  // Fresh request, or revive a rejected row (flipping direction if
+  // they were the original requester) so one row per pair is kept.
+  const rejected = existing.find((r) => r.status === 'rejected');
+  let row;
+  try {
+    if (rejected) {
+      ({ rows: [row] } = await pool.query(
+        `UPDATE friend_requests
+            SET requester_id=$2, addressee_id=$3, status='pending',
+                created_at=now(), responded_at=NULL
+          WHERE id=$1 AND status='rejected' RETURNING *`,
+        [rejected.id, req.user.id, userId]
+      ));
+    } else {
+      ({ rows: [row] } = await pool.query(
+        `INSERT INTO friend_requests(requester_id, addressee_id)
+         VALUES ($1,$2) RETURNING *`,
+        [req.user.id, userId]
+      ));
+    }
+  } catch (err) {
+    // Unique pair: a concurrent request for this pair landed first.
+    if (err && err.code === '23505') throw fail(409, 'Friend request already exists');
+    throw err;
+  }
+  if (!row) throw fail(409, 'Friend request changed, please retry');
+  await pushFriend(userId, {
+    title: 'বন্ধু অনুরোধ / Friend request',
+    body: `${req.user.full_name} আপনাকে বন্ধু অনুরোধ পাঠিয়েছেন / ${req.user.full_name} sent you a friend request`,
+    data: { type: 'friend_request', requestId: row.id, userId: req.user.id },
+  });
+  return res.json({
+    ok: true,
+    status: 'pending',
+    request: friendRequestView(row),
+    to: await fetchSafeUser(userId),
+  });
+}));
+
+// Accept / reject an incoming request by its id. Addressee only;
+// unknown or not-mine ids answer 404 (no existence leak). Repeating
+// the same response is idempotent; the opposite one answers 409.
+async function respondToFriendRequest(req, res, status) {
+  const id = requireUuid(req.params.id, 'Friend request');
+  const { rows: found } = await pool.query(
+    'SELECT * FROM friend_requests WHERE id=$1 AND addressee_id=$2',
+    [id, req.user.id]
+  );
+  if (!found.length) {
+    // Sender cancelling their own outgoing pending request via reject.
+    if (status === 'rejected') {
+      const { rows: cancelled } = await pool.query(
+        `DELETE FROM friend_requests
+          WHERE id=$1 AND requester_id=$2 AND status='pending' RETURNING *`,
+        [id, req.user.id]
+      );
+      if (cancelled.length) {
+        return res.json({
+          ok: true, status: 'cancelled',
+          request: friendRequestView(cancelled[0]), friend: null,
+        });
+      }
+    }
+    throw fail(404, 'Friend request not found');
+  }
+  const current = found[0];
+  if (current.status === status) {
+    return res.json({
+      ok: true,
+      status,
+      request: friendRequestView(current),
+      friend: status === 'accepted' ? await fetchSafeUser(current.requester_id) : null,
+    });
+  }
+  if (current.status !== 'pending') {
+    throw fail(409, `Friend request is already ${current.status}`);
+  }
+  if (status === 'accepted') {
+    await requireTargetUser(current.requester_id); // banned requester: 400
+    await assertNotBlocked(req.user.id, current.requester_id);
+  }
+  const { rows } = await pool.query(
+    `UPDATE friend_requests SET status=$3, responded_at=now()
+      WHERE id=$1 AND addressee_id=$2 AND status='pending' RETURNING *`,
+    [id, req.user.id, status]
+  );
+  if (!rows.length) throw fail(409, 'Friend request changed, please retry');
+  const row = rows[0];
+  if (status === 'accepted') {
+    await pushFriend(row.requester_id, {
+      title: 'বন্ধু অনুরোধ গৃহীত / Friend request accepted',
+      body: `${req.user.full_name} আপনার বন্ধু অনুরোধ গ্রহণ করেছেন / ${req.user.full_name} accepted your friend request`,
+      data: { type: 'friend_accepted', requestId: row.id, userId: req.user.id },
+    });
+  }
+  return res.json({
+    ok: true,
+    status,
+    request: friendRequestView(row),
+    friend: status === 'accepted' ? await fetchSafeUser(row.requester_id) : null,
+  });
+}
+
+router.post('/friends/:id/accept', asyncRoute((req, res) =>
+  respondToFriendRequest(req, res, 'accepted')));
+router.post('/friends/:id/reject', asyncRoute((req, res) =>
+  respondToFriendRequest(req, res, 'rejected')));
+
+// Unfriend (delete the accepted row, either direction) or cancel my
+// own outgoing pending request. Incoming pending requests are NOT
+// touched here (use /friends/:id/reject). Idempotent: removed=false
+// when there was nothing to remove.
+router.post('/friends/remove', asyncRoute(async (req, res) => {
+  const userId = requireUuid((req.body || {}).userId, 'User');
+  if (userId === req.user.id) throw fail(400, 'Cannot remove yourself');
+  const { rows: target } = await pool.query(
+    'SELECT id FROM users WHERE id=$1', [userId]
+  );
+  if (!target.length) throw fail(404, 'User not found');
+  const { rows } = await pool.query(
+    `DELETE FROM friend_requests
+      WHERE (status='accepted'
+             AND ((requester_id=$1 AND addressee_id=$2)
+               OR (requester_id=$2 AND addressee_id=$1)))
+         OR (status='pending' AND requester_id=$1 AND addressee_id=$2)
+      RETURNING status`,
+    [req.user.id, userId]
+  );
+  res.json({
+    ok: true,
+    removed: rows.length > 0,
+    // 'accepted' = unfriended, 'pending' = cancelled outgoing, null = none.
+    removedStatus: rows.length ? rows[0].status : null,
+    userId,
+  });
 }));
 
 // ============================================================== admin side

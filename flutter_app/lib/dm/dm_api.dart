@@ -17,6 +17,11 @@ import '../services/api_service.dart';
 ///   POST   /dm/conversations/:id/messages {text, imageData} -> {message}
 ///   DELETE /dm/messages/:id                     (own message, soft delete)
 ///   POST   /dm/block {userId}   POST /dm/unblock {userId}
+///   GET    /dm/friends -> {friends, incoming, outgoing}
+///   POST   /dm/friends/request {userId}
+///   POST   /dm/friends/:id/accept | /reject   (reject also cancels
+///          my own outgoing request)
+///   POST   /dm/friends/remove {userId}
 ///   GET    /dm/blocked                          -> {users:[...]}
 ///   GET    /admin/dm/conversations
 ///   GET    /admin/dm/conversations/:id/messages
@@ -346,6 +351,72 @@ class AdminDmThread {
   }
 }
 
+/// One accepted friend (GET /dm/friends `friends` rows).
+class DmFriend {
+  final DmUser user;
+  final DateTime? since;
+  const DmFriend({required this.user, this.since});
+
+  factory DmFriend.fromJson(Map<String, dynamic> json) {
+    // Row is the user itself plus `since`; tolerate a nested user too.
+    final nested = _map(json['user'] ?? json['friend']);
+    return DmFriend(
+      user: DmUser.fromJson(nested ?? json),
+      since: _date(json['since'] ?? json['createdAt'] ?? json['created_at']),
+    );
+  }
+}
+
+/// One pending friend request. [user] is the other person (the sender
+/// for incoming, the recipient for outgoing).
+class DmFriendRequest {
+  final String id;
+  final DmUser user;
+  final DateTime? createdAt;
+  const DmFriendRequest({required this.id, required this.user, this.createdAt});
+
+  factory DmFriendRequest.fromJson(Map<String, dynamic> json,
+      {required bool incoming}) {
+    final other = _map(incoming
+        ? (json['from'] ?? json['sender'] ?? json['user'])
+        : (json['to'] ?? json['receiver'] ?? json['user']));
+    return DmFriendRequest(
+      id: _str(json['id']) ?? '',
+      user: other == null
+          ? const DmUser(id: '', name: '')
+          : DmUser.fromJson(other),
+      createdAt: _date(json['createdAt'] ?? json['created_at']),
+    );
+  }
+}
+
+/// GET /dm/friends answer, grouped for the Messenger segments.
+class DmFriendsData {
+  final List<DmFriend> friends;
+  final List<DmFriendRequest> incoming;
+  final List<DmFriendRequest> outgoing;
+  const DmFriendsData({
+    this.friends = const [],
+    this.incoming = const [],
+    this.outgoing = const [],
+  });
+
+  factory DmFriendsData.fromJson(Map<String, dynamic> json) => DmFriendsData(
+        friends: _mapList(json['friends'])
+            .map(DmFriend.fromJson)
+            .where((f) => f.user.id.isNotEmpty)
+            .toList(),
+        incoming: _mapList(json['incoming'])
+            .map((e) => DmFriendRequest.fromJson(e, incoming: true))
+            .where((r) => r.id.isNotEmpty)
+            .toList(),
+        outgoing: _mapList(json['outgoing'])
+            .map((e) => DmFriendRequest.fromJson(e, incoming: false))
+            .where((r) => r.id.isNotEmpty)
+            .toList(),
+      );
+}
+
 /// Friendly BN/EN text for a DM failure. 403 is the blocking answer —
 /// say that plainly instead of showing a raw server error.
 String dmErrorMessage(Object error, LanguageController lang) {
@@ -432,6 +503,24 @@ class DmApi {
         .where((u) => u.id.isNotEmpty)
         .toList();
   }
+
+  // -------------------------------------------------------- friends
+  Future<DmFriendsData> friends() async =>
+      DmFriendsData.fromJson(await _api.getMap('/dm/friends'));
+
+  Future<void> sendFriendRequest(String userId) =>
+      _api.postMap('/dm/friends/request', {'userId': userId});
+
+  Future<void> acceptFriendRequest(String requestId) =>
+      _api.postMap('/dm/friends/$requestId/accept');
+
+  /// Reject an incoming request — and cancel my own outgoing one
+  /// (same endpoint; the server deletes the pending row either way).
+  Future<void> rejectFriendRequest(String requestId) =>
+      _api.postMap('/dm/friends/$requestId/reject');
+
+  Future<void> removeFriend(String userId) =>
+      _api.postMap('/dm/friends/remove', {'userId': userId});
 
   // ---------------------------------------------------------- admin
   Future<List<AdminDmConversation>> adminConversations() async {

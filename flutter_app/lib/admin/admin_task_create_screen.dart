@@ -16,7 +16,9 @@ import '../widgets/common_widgets.dart';
 /// dashboards. Users open the link from Task Details, do the work, submit,
 /// and the admin approves/rejects the submission (reward is server-side).
 class AdminTaskCreateScreen extends StatefulWidget {
-  const AdminTaskCreateScreen({super.key});
+  /// When set, the screen edits this task instead of creating one.
+  final AppTask? existing;
+  const AdminTaskCreateScreen({super.key, this.existing});
 
   @override
   State<AdminTaskCreateScreen> createState() => _AdminTaskCreateScreenState();
@@ -33,6 +35,23 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
   DateTime? _deadline;
   bool _saving = false;
   TaskCategory _category = TaskCategory.dataEntry;
+
+  @override
+  void initState() {
+    super.initState();
+    final e = widget.existing;
+    if (e != null) {
+      _title.text = e.title;
+      _description.text = e.description;
+      _workUrl.text = e.workUrl;
+      _instructions.text = e.instructions;
+      _reward.text = e.reward.toStringAsFixed(e.reward % 1 == 0 ? 0 : 2);
+      _minutes.text = '${e.estimatedMinutes}';
+      _category = e.category;
+      _imageData = e.imageData;
+      _deadline = e.deadline;
+    }
+  }
   String? _imageData;
   bool _picking = false;
 
@@ -101,6 +120,25 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
     if (!_formKey.currentState!.validate()) return;
     setState(() => _saving = true);
     try {
+      if (widget.existing != null) {
+        await context.read<ApiService>().adminUpdateTask(widget.existing!.id, {
+          'title': _title.text.trim(),
+          'description': _description.text.trim(),
+          'category': _category.apiName,
+          'workUrl': _workUrl.text.trim(),
+          'reward': double.parse(_reward.text.trim()),
+          'estimatedMinutes': int.tryParse(_minutes.text.trim()) ?? 0,
+          'instructions': _instructions.text.trim(),
+          if (_deadline != null) 'deadline': _deadline!.toIso8601String(),
+          'imageData': _imageData,
+        });
+        if (mounted) {
+          final lang = context.read<LanguageController>();
+          showMessage(context, lang.t('টাস্ক আপডেট হয়েছে।', 'Task updated.'));
+          Navigator.of(context).pop(true);
+        }
+        return;
+      }
       await context.read<ApiService>().adminCreateTask(
             title: _title.text.trim(),
             description: _description.text.trim(),
@@ -131,7 +169,7 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageController>();
     return GradientScaffold(
-      appBar: AppBar(title: Text(lang.t('নতুন টাস্ক তৈরি', 'Create New Task'))),
+      appBar: AppBar(title: Text(widget.existing == null ? lang.t('নতুন টাস্ক তৈরি', 'Create New Task') : lang.t('টাস্ক এডিট', 'Edit Task'))),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
@@ -188,7 +226,7 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                   ),
                   validator: (v) {
                     final value = (v ?? '').trim();
-                    if (!value.startsWith('http')) {
+                    if (value.isNotEmpty && !value.startsWith('http')) {
                       return lang.t('সঠিক লিংক দিন', 'Please enter a valid link');
                     }
                     return null;
@@ -286,8 +324,9 @@ class _AdminTaskCreateScreenState extends State<AdminTaskCreateScreen> {
                 ),
                 const SizedBox(height: 22),
                 GradientButton(
-                  label: lang.t('টাস্ক তৈরি করে প্রকাশ করুন',
-                      'Create & Publish Task'),
+                  label: widget.existing == null
+                      ? lang.t('টাস্ক তৈরি করে প্রকাশ করুন', 'Create & Publish Task')
+                      : lang.t('পরিবর্তন সেভ করুন', 'Save Changes'),
                   loading: _saving,
                   onPressed: _saving ? null : _save,
                 ),

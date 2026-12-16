@@ -420,6 +420,7 @@ class _DmChatScreenState extends State<DmChatScreen> {
                                         createdAt: m.createdAt,
                                       ),
                                       own: own,
+                                      deleteForEveryone: true,
                                       onDelete:
                                           own ? () => _deleteMessage(m) : null,
                                     ),

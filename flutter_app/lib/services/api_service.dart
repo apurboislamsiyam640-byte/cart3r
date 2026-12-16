@@ -795,6 +795,20 @@ class ApiService {
     return AppTask.fromJson(data);
   }
 
+  Future<List<AppTask>> adminTasks() async =>
+      (await _getList('/admin/tasks'))
+          .map((e) => AppTask.fromJson((e as Map).cast<String, dynamic>()))
+          .toList();
+
+  Future<void> adminUpdateTask(String id, Map<String, dynamic> body) =>
+      _request('PUT', '/admin/tasks/$id', body: body);
+
+  Future<void> adminDeleteTask(String id) =>
+      _request('DELETE', '/admin/tasks/$id');
+
+  Future<void> adminSetTaskPublished(String id, bool published) => _request(
+      'POST', '/admin/tasks/$id/${published ? 'publish' : 'unpublish'}');
+
   Future<void> adminSendAnnouncement({
     required String title,
     required String body,

@@ -7,6 +7,7 @@ import '../models/wallet_model.dart';
 import '../models/withdrawal_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
+import '../widgets/ad_banner.dart';
 import '../widgets/common_widgets.dart';
 import 'wallet_screen.dart';
 
@@ -358,6 +359,9 @@ class _WithdrawScreenState extends State<WithdrawScreen> {
                           ),
                         ],
                       ),
+                      // Visible labeled banner below the form — never
+                      // blocks fields/buttons, collapses when no code.
+                      const AdSlotBanner(slot: 'withdraw', topSpacing: 16),
                     ],
                   ),
                 ),

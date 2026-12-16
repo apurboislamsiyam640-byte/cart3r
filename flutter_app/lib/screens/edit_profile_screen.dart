@@ -3,7 +3,6 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
-import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../l10n/app_strings.dart';
@@ -125,16 +124,16 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     }
   }
 
+  /// Pick the profile photo through the same shared helper as the
+  /// cover (ImagePickerHelper — the reliable gallery path), then
+  /// downscale to the avatar size/cap before previewing.
   Future<void> _pickPhoto() async {
     final lang = context.read<LanguageController>();
     setState(() => _picking = true);
     try {
-      final picked = await ImagePicker().pickImage(
-        source: ImageSource.gallery,
-      );
-      if (picked == null) return;
-      final raw = await picked.readAsBytes();
-      final processed = _processImage(raw);
+      final picked = await ImagePickerHelper.pickJpegBase64();
+      if (picked == null) return; // user cancelled
+      final processed = _processImage(base64Decode(picked));
       if (processed == null) {
         if (mounted) {
           showMessage(
@@ -146,6 +145,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         return;
       }
       if (mounted) setState(() => _newAvatarData = processed);
+    } on FormatException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
     } catch (_) {
       if (mounted) {
         showMessage(
@@ -300,104 +301,128 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                 // ------------------------------------- cover + photo
                 // Cover banner with the avatar overlapping it, exactly
                 // like the public profile header.
-                Stack(
-                  clipBehavior: Clip.none,
-                  alignment: Alignment.topCenter,
-                  children: [
-                    ProfileCover(
-                      coverData: _coverPreview,
-                      height: 150,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    Positioned(
-                      right: 10,
-                      bottom: 10,
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _CoverActionButton(
-                            icon: Icons.photo_camera_outlined,
-                            label: lang.t('কভার বদলান', 'Change cover'),
-                            loading: _pickingCover,
-                            onTap: _pickingCover ? null : _pickCover,
-                          ),
-                          if (_coverPreview != null) ...[
-                            const SizedBox(width: 8),
-                            _CoverActionButton(
-                              icon: Icons.delete_outline,
-                              label: lang.t('মুছুন', 'Remove'),
-                              danger: true,
-                              onTap: _pickingCover ? null : _removeCover,
-                            ),
-                          ],
-                        ],
+                // The stack CONTAINS the whole avatar (cover 150 +
+                // overlap 55 = 205 tall, avatar pinned to the bottom),
+                // so the photo is fully inside the hit-test area —
+                // the old bottom:-55 overflow could be clipped and
+                // taps on the photo did nothing.
+                SizedBox(
+                  height: 205,
+                  child: Stack(
+                    alignment: Alignment.topCenter,
+                    children: [
+                      ProfileCover(
+                        coverData: _coverPreview,
+                        height: 150,
+                        borderRadius: BorderRadius.circular(20),
                       ),
-                    ),
-                    Positioned(
-                      bottom: -55,
-                      child: GestureDetector(
-                        onTap: _picking ? null : _pickPhoto,
-                        child: Stack(
-                          clipBehavior: Clip.none,
+                      Positioned(
+                        right: 10,
+                        top: 10,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
                           children: [
-                            Container(
-                              width: 110,
-                              height: 110,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                gradient: AppColors.balanceGradient,
-                                border: Border.all(
-                                    color: AppColors.electricBlue, width: 2),
-                              ),
-                              child: ClipOval(
-                                child: previewBytes != null
-                                    ? Image.memory(previewBytes,
-                                        fit: BoxFit.cover,
-                                        width: 110,
-                                        height: 110)
-                                    : Center(
-                                        child: Text(initial,
-                                            style: const TextStyle(
-                                                fontSize: 42,
-                                                fontWeight: FontWeight.w900)),
-                                      ),
-                              ),
+                            _CoverActionButton(
+                              icon: Icons.photo_camera_outlined,
+                              label: lang.t('কভার বদলান', 'Change cover'),
+                              loading: _pickingCover,
+                              onTap: _pickingCover ? null : _pickCover,
                             ),
-                            Positioned(
-                              right: -2,
-                              bottom: -2,
-                              child: Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  gradient: AppColors.primaryGradient,
-                                  border: Border.all(
-                                      color: AppColors.navy, width: 2),
-                                ),
-                                child: _picking
-                                    ? const Padding(
-                                        padding: EdgeInsets.all(8),
-                                        child: CircularProgressIndicator(
-                                            strokeWidth: 2,
-                                            color: Colors.white),
-                                      )
-                                    : const Icon(Icons.camera_alt,
-                                        size: 16, color: Colors.white),
+                            if (_coverPreview != null) ...[
+                              const SizedBox(width: 8),
+                              _CoverActionButton(
+                                icon: Icons.delete_outline,
+                                label: lang.t('মুছুন', 'Remove'),
+                                danger: true,
+                                onTap: _pickingCover ? null : _removeCover,
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
-                    ),
-                  ],
+                      Positioned(
+                        bottom: 0,
+                        child: GestureDetector(
+                          onTap: _picking ? null : _pickPhoto,
+                          child: Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              Container(
+                                width: 110,
+                                height: 110,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  gradient: AppColors.balanceGradient,
+                                  border: Border.all(
+                                      color: AppColors.electricBlue, width: 2),
+                                ),
+                                child: ClipOval(
+                                  child: previewBytes != null
+                                      ? Image.memory(previewBytes,
+                                          fit: BoxFit.cover,
+                                          width: 110,
+                                          height: 110)
+                                      : Center(
+                                          child: Text(initial,
+                                              style: const TextStyle(
+                                                  fontSize: 42,
+                                                  fontWeight: FontWeight.w900)),
+                                        ),
+                                ),
+                              ),
+                              Positioned(
+                                right: -2,
+                                bottom: -2,
+                                child: Container(
+                                  width: 34,
+                                  height: 34,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    gradient: AppColors.primaryGradient,
+                                    border: Border.all(
+                                        color: AppColors.navy, width: 2),
+                                  ),
+                                  child: _picking
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(8),
+                                          child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                              color: Colors.white),
+                                        )
+                                      : const Icon(Icons.camera_alt,
+                                          size: 16, color: Colors.white),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
-                const SizedBox(height: 65),
+                const SizedBox(height: 14),
+                // Explicit, unmissable button — same action as tapping
+                // the photo itself.
+                Center(
+                  child: OutlinedButton.icon(
+                    onPressed: _picking ? null : _pickPhoto,
+                    icon: _picking
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2))
+                        : const Icon(Icons.photo_camera_outlined, size: 18),
+                    label: Text(
+                        lang.t('প্রোফাইল ছবি বদলান', 'Change profile photo')),
+                  ),
+                ),
+                const SizedBox(height: 10),
+
                 Center(
                   child: Text(
                     lang.t(
-                        'প্রোফাইল ছবি বদলাতে ছবিতে চাপ দিন, কভারের জন্য উপরের বাটন ব্যবহার করুন',
-                        'Tap the photo to change it; use the button above for the cover'),
+                        'ছবি বেছে নেওয়ার পর নিচের "সংরক্ষণ করুন" চাপ দিলে সেভ হবে',
+                        'After picking a photo, tap Save below to keep it'),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: AppColors.textMuted),
                   ),

@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_strings.dart';
-import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../services/dashboard_voice.dart';
 import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/telegram_contact_button.dart';
 import '../admin/admin_panel_screen.dart';
 import 'notifications_screen.dart';
 import 'permission_manager_screen.dart';
@@ -21,9 +20,7 @@ import 'support_screen.dart';
 /// every admin API call as the real backstop.
 ///
 /// The bottom "সাহায্য ও তথ্য" (Help & About) section shows the developer
-/// credit and a WhatsApp contact row. The number comes from the server
-/// setting `support_whatsapp` when available, with the owner's number as
-/// the built-in fallback.
+/// credit and a Telegram contact button (no personal number shown).
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -32,10 +29,6 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  /// Fallback support number (owner's WhatsApp, international format).
-  static const String _fallbackWhatsapp = '+8801943857640';
-
-  String _supportWhatsapp = _fallbackWhatsapp;
   bool _voiceMuted = false;
 
   @override
@@ -44,35 +37,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
     LocalStore.get(DashboardVoice.muteKey).then((v) {
       if (mounted) setState(() => _voiceMuted = v == '1');
     });
-    _loadSettings();
-  }
-
-  Future<void> _loadSettings() async {
-    try {
-      final settings = await context.read<ApiService>().settings();
-      if (mounted && settings.supportWhatsapp.trim().isNotEmpty) {
-        setState(() => _supportWhatsapp = settings.supportWhatsapp.trim());
-      }
-    } catch (_) {
-      // Offline / not configured: the fallback number stays.
-    }
-  }
-
-  /// wa.me needs digits only, in international format.
-  String get _whatsappDigits {
-    var digits = _supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.startsWith('01')) digits = '880$digits';
-    return digits;
-  }
-
-  Future<void> _openWhatsapp() async {
-    final uri = Uri.parse('https://wa.me/$_whatsappDigits');
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      showMessage(
-          context, 'WhatsApp খোলা যায়নি। নম্বরটি হলো $_supportWhatsapp',
-          error: true);
-    }
   }
 
   @override
@@ -283,7 +247,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           Text(lang.t('ডেভেলপার', 'Developer'),
                               style: const TextStyle(
                                   color: AppColors.textMuted, fontSize: 12)),
-                          const Text('Developer: Siyam420',
+                          const Text('Developer: Cart3r Night',
                               style: TextStyle(
                                   fontWeight: FontWeight.w800, fontSize: 15)),
                         ],
@@ -291,46 +255,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  InkWell(
-                    onTap: _openWhatsapp,
-                    borderRadius: BorderRadius.circular(14),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 11),
-                      decoration: BoxDecoration(
-                        color: AppColors.green.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                            color: AppColors.green.withOpacity(0.45)),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(Icons.chat,
-                              color: AppColors.green, size: 22),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                    lang.t('WhatsApp-এ যোগাযোগ করুন',
-                                        'Contact on WhatsApp'),
-                                    style: const TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        fontSize: 13.5)),
-                                Text(_supportWhatsapp,
-                                    style: const TextStyle(
-                                        color: AppColors.textMuted,
-                                        fontSize: 12.5)),
-                              ],
-                            ),
-                          ),
-                          const Icon(Icons.open_in_new,
-                              color: AppColors.green, size: 17),
-                        ],
-                      ),
-                    ),
-                  ),
+                  const TelegramContactButton(),
                 ],
               ),
             ),

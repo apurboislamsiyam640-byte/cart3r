@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 import '../dm/dm_api.dart';
 import '../dm/dm_list_screen.dart';
@@ -19,12 +18,11 @@ import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/image_picker_helper.dart';
 import '../widgets/support_chat.dart';
+import '../widgets/telegram_contact_button.dart';
 
 /// In-app support chat with the admin. The user writes here, the admin
 /// replies from the Admin Panel, and replies also arrive as in-app
-/// notifications. WhatsApp stays available as a second channel — the
-/// green card at the top opens it, using the server's `support_whatsapp`
-/// setting (owner's number as fallback), exactly like Settings.
+/// notifications. Telegram contact button at the top (no number shown).
 class SupportScreen extends StatefulWidget {
   const SupportScreen({super.key});
 
@@ -33,8 +31,6 @@ class SupportScreen extends StatefulWidget {
 }
 
 class _SupportScreenState extends State<SupportScreen> {
-  static const String _fallbackWhatsapp = '+8801943857640';
-
   final TextEditingController _input = TextEditingController();
   final ScrollController _scroll = ScrollController();
   List<SupportMessage> _messages = const [];
@@ -43,7 +39,6 @@ class _SupportScreenState extends State<SupportScreen> {
   bool _picking = false;
   String? _pendingImage;
   String? _error;
-  String _supportWhatsapp = _fallbackWhatsapp;
   Timer? _refreshTimer;
 
   /// Demo/group active state for the live cards (polled while open).
@@ -57,7 +52,6 @@ class _SupportScreenState extends State<SupportScreen> {
   void initState() {
     super.initState();
     _load();
-    _loadWhatsapp();
     // Admin replies appear on their own while this screen is open —
     // no manual refresh needed (owner's request).
     _refreshTimer = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -99,17 +93,6 @@ class _SupportScreenState extends State<SupportScreen> {
     _input.dispose();
     _scroll.dispose();
     super.dispose();
-  }
-
-  Future<void> _loadWhatsapp() async {
-    try {
-      final settings = await context.read<ApiService>().settings();
-      if (mounted && settings.supportWhatsapp.trim().isNotEmpty) {
-        setState(() => _supportWhatsapp = settings.supportWhatsapp.trim());
-      }
-    } catch (_) {
-      // Offline: fallback number stays.
-    }
   }
 
   Future<void> _load({bool silent = false}) async {
@@ -223,25 +206,6 @@ class _SupportScreenState extends State<SupportScreen> {
     }
   }
 
-  String get _whatsappDigits {
-    var digits = _supportWhatsapp.replaceAll(RegExp(r'[^0-9]'), '');
-    if (digits.startsWith('01')) digits = '880$digits';
-    return digits;
-  }
-
-  Future<void> _openWhatsapp() async {
-    final lang = context.read<LanguageController>();
-    final uri = Uri.parse('https://wa.me/$_whatsappDigits');
-    final ok = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!ok && mounted) {
-      showMessage(
-          context,
-          lang.t('WhatsApp খোলা যায়নি। নম্বরটি হলো $_supportWhatsapp',
-              'Could not open WhatsApp. The number is $_supportWhatsapp'),
-          error: true);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final lang = context.watch<LanguageController>();
@@ -320,47 +284,9 @@ class _SupportScreenState extends State<SupportScreen> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 4),
-              child: InkWell(
-                onTap: _openWhatsapp,
-                borderRadius: BorderRadius.circular(14),
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
-                  decoration: BoxDecoration(
-                    color: AppColors.green.withOpacity(0.12),
-                    borderRadius: BorderRadius.circular(14),
-                    border:
-                        Border.all(color: AppColors.green.withOpacity(0.45)),
-                  ),
-                  child: Row(
-                    children: [
-                      const Icon(Icons.chat, color: AppColors.green, size: 22),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                                lang.t('WhatsApp-এও যোগাযোগ করতে পারেন',
-                                    'You can also reach us on WhatsApp'),
-                                style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 13.5)),
-                            Text(_supportWhatsapp,
-                                style: const TextStyle(
-                                    color: AppColors.textMuted,
-                                    fontSize: 12.5)),
-                          ],
-                        ),
-                      ),
-                      const Icon(Icons.open_in_new,
-                          color: AppColors.green, size: 17),
-                    ],
-                  ),
-                ),
-              ),
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 2, 16, 4),
+              child: const TelegramContactButton(),
             ),
             Expanded(
               child: _loading

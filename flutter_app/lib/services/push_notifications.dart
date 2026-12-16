@@ -81,6 +81,16 @@ class PushNotifications {
         ),
       );
 
+      // Tap on a local notification that cold-started the app.
+      try {
+        final launch =
+            await _localNotifications.getNotificationAppLaunchDetails();
+        if (launch?.didNotificationLaunchApp == true) {
+          _handlePayload(launch?.notificationResponse?.payload);
+        }
+      } catch (_) {
+        // Best effort; FCM initial-message handling below still runs.
+      }
       FirebaseMessaging.onMessage.listen(_showForegroundMessage);
       FirebaseMessaging.onMessageOpenedApp.listen((message) {
         _handleType(message.data['type']?.toString(), Map.of(message.data));
@@ -163,8 +173,18 @@ class PushNotifications {
   Future<void> _showForegroundMessage(RemoteMessage message) async {
     try {
       final notification = message.notification;
-      final title = notification?.title ?? 'Data entry Homework';
-      final body = notification?.body ?? '';
+      // Data-only pushes carry their text in the data map.
+      final title = notification?.title ??
+          message.data['title']?.toString() ??
+          'Data entry Homework';
+      final body = notification?.body ?? message.data['body']?.toString() ?? '';
+      // A ringing call must surface NOW, not only as a banner: route
+      // it (the shell poll opens the incoming-call screen) as well as
+      // showing the local notification.
+      final type = message.data['type']?.toString();
+      if (type == 'call' || type == 'incoming_call') {
+        _handleType(type, Map.of(message.data));
+      }
       if (title.isEmpty && body.isEmpty) return;
       final id = DateTime.now().millisecondsSinceEpoch.remainder(1000000000);
       await _localNotifications.show(

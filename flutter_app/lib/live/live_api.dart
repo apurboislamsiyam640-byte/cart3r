@@ -16,6 +16,8 @@ import '../services/api_service.dart';
 ///   POST /live/call/:id/accept   -> {call, token, url}
 ///   POST /live/call/:id/decline | /end
 ///   GET  /live/call/:id          -> {call:{id,status,video,...}}
+///   GET  /live/call/history      -> {calls:[{id,other,direction,
+///          video,status,createdAt,answeredAt,endedAt,durationSec}]}
 ///   GET  /admin/live/support     -> {sessions:[...]}
 ///   POST /admin/live/support/:id/join -> {session, token, url}
 ///   POST /admin/live/support/:id/end
@@ -235,6 +237,7 @@ class CallInfo {
   final String? callerName;
   final String? calleeName;
   final DateTime? createdAt;
+  final DateTime? answeredAt;
 
   const CallInfo({
     required this.id,
@@ -247,6 +250,7 @@ class CallInfo {
     this.callerName,
     this.calleeName,
     this.createdAt,
+    this.answeredAt,
   });
 
   bool get isRinging =>
@@ -269,7 +273,75 @@ class CallInfo {
         callerName: _str(json['callerName'] ?? json['caller_name']),
         calleeName: _str(json['calleeName'] ?? json['callee_name']),
         createdAt: _date(json['createdAt'] ?? json['created_at']),
+        answeredAt: _date(json['answeredAt'] ?? json['answered_at']),
       );
+}
+
+/// The other person in a call-history row (id/name/userNo/avatar only).
+class CallPeer {
+  final String id;
+  final String name;
+  final int? userNo;
+  final String? avatarData;
+  const CallPeer(
+      {required this.id, required this.name, this.userNo, this.avatarData});
+
+  factory CallPeer.fromJson(Map<String, dynamic> json) => CallPeer(
+        id: _str(json['id'] ?? json['userId']) ?? '',
+        name: _str(json['name']) ?? '',
+        userNo: toIntOrNull(json['userNo'] ?? json['user_no']),
+        avatarData: _str(json['avatarData'] ?? json['avatar_data']),
+      );
+}
+
+/// One row of GET /live/call/history (Messenger → Calls segment).
+class CallHistoryEntry {
+  final String id;
+  final CallPeer other;
+
+  /// 'outgoing' (I called) | 'incoming' (they called me).
+  final String direction;
+  final bool video;
+
+  /// ended | declined | missed | cancelled | ringing …
+  final String status;
+  final DateTime? createdAt;
+  final DateTime? answeredAt;
+  final DateTime? endedAt;
+  final int durationSec;
+
+  const CallHistoryEntry({
+    required this.id,
+    required this.other,
+    required this.direction,
+    required this.video,
+    required this.status,
+    this.createdAt,
+    this.answeredAt,
+    this.endedAt,
+    this.durationSec = 0,
+  });
+
+  bool get isOutgoing => direction == 'outgoing';
+  bool get wasAnswered => answeredAt != null || durationSec > 0;
+
+  factory CallHistoryEntry.fromJson(Map<String, dynamic> json) {
+    final other = _map(json['other'] ?? json['peer'] ?? json['user']);
+    return CallHistoryEntry(
+      id: _str(json['id']) ?? '',
+      other: other == null
+          ? const CallPeer(id: '', name: '')
+          : CallPeer.fromJson(other),
+      direction: _str(json['direction']) ?? 'incoming',
+      video: _bool(json['video']),
+      status: _str(json['status']) ?? '',
+      createdAt: _date(json['createdAt'] ?? json['created_at']),
+      answeredAt: _date(json['answeredAt'] ?? json['answered_at']),
+      endedAt: _date(json['endedAt'] ?? json['ended_at']),
+      durationSec:
+          toIntOrNull(json['durationSec'] ?? json['duration_sec']) ?? 0,
+    );
+  }
 }
 
 /// Friendly BN/EN text for a live API failure. A 503 means the server
@@ -343,6 +415,18 @@ class LiveApi {
   Future<CallInfo> call(String callId) async {
     final data = await _api.getMap('/live/call/$callId');
     return CallInfo.fromJson(_map(data['call']) ?? data);
+  }
+
+  /// My 1-1 call history, newest first (server order kept).
+  Future<List<CallHistoryEntry>> callHistory() async {
+    final data = await _api.getMap('/live/call/history');
+    final list = data['calls'];
+    if (list is! List) return const [];
+    return list
+        .whereType<Map>()
+        .map((e) => CallHistoryEntry.fromJson(e.cast<String, dynamic>()))
+        .where((c) => c.id.isNotEmpty)
+        .toList();
   }
 
   // ------------------------------------------------------ admin support

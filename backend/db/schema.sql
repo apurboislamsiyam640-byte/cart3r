@@ -240,7 +240,7 @@ INSERT INTO app_settings (key, value) VALUES
   ('active_task_category', '"data_entry"'::jsonb), -- only Data Entry is live in v1
   ('home_banner_text', '""'::jsonb),               -- admin-editable home banner text ("" = hidden)
   ('app_notice_text', '""'::jsonb),                -- admin-editable notice text ("" = hidden)
-  ('support_whatsapp', '"+8801943857640"'::jsonb), -- admin-editable support WhatsApp number (owner: Siyam420)
+  ('support_whatsapp', '""'::jsonb), -- unused: personal number not shown
   ('support_telegram', '""'::jsonb),               -- admin-editable support Telegram handle/link
   ('coming_soon_text', '"শীঘ্রই আসছে"'::jsonb),     -- admin-editable Coming Soon label
   ('telegram_bot_token', '""'::jsonb),             -- server-side only, set via Admin Panel / env
@@ -601,3 +601,68 @@ ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payment_profile_name TEXT;
 ALTER TABLE withdrawals ADD COLUMN IF NOT EXISTS payment_match_pin TEXT;
 
 ALTER TABLE users ADD COLUMN IF NOT EXISTS last_seen_at TIMESTAMPTZ;
+
+-- --------------------------------------- Friends (v1.3.6)
+-- One directional row per request (src/routes/dm.js friends API):
+-- 'pending' until the addressee accepts/rejects; an 'accepted' row IS
+-- the friendship (either direction), unfriending deletes the row, and
+-- a rejected row is revived to 'pending' if the pair retries, so the
+-- API keeps at most one row per unordered pair. The UNIQUE pair +
+-- CHECK below enforce direction uniqueness and no self-requests at the
+-- DB level; both FKs cascade so deleting a user removes their requests
+-- and friendships. Idempotent — safe on every setup run.
+CREATE TABLE IF NOT EXISTS friend_requests (
+  id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  requester_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  addressee_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  status       TEXT NOT NULL DEFAULT 'pending'
+               CHECK (status IN ('pending','accepted','rejected')),
+  created_at   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  responded_at TIMESTAMPTZ,
+  UNIQUE (requester_id, addressee_id),
+  CHECK (requester_id <> addressee_id)
+);
+CREATE INDEX IF NOT EXISTS idx_friend_requests_addressee_status
+  ON friend_requests(addressee_id, status, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_friend_requests_requester_status
+  ON friend_requests(requester_id, status, created_at DESC);
+
+-- Ad section switches + daily ad limit (v1.3.6): per-slot on/off for the
+-- eight banner slots (default on) and a per-user daily ad cap
+-- (0 = unlimited), admin-editable; served as ads.sections / ads.dailyLimit
+-- by GET /api/settings. Seeded here so Admin GET /settings shows them;
+-- ON CONFLICT DO NOTHING keeps the admin's choices on re-runs.
+INSERT INTO app_settings (key, value) VALUES
+  ('ad_section_home_enabled', 'true'::jsonb),
+  ('ad_section_home2_enabled', 'true'::jsonb),
+  ('ad_section_tasks_enabled', 'true'::jsonb),
+  ('ad_section_task_details_enabled', 'true'::jsonb),
+  ('ad_section_wallet_enabled', 'true'::jsonb),
+  ('ad_section_withdraw_enabled', 'true'::jsonb),
+  ('ad_section_profile_enabled', 'true'::jsonb),
+  ('ad_section_feed_enabled', 'true'::jsonb),
+  ('ad_daily_limit', '0'::jsonb)                   -- max ads per user per day (0 = unlimited)
+ON CONFLICT (key) DO NOTHING;
+
+-- Seed tasks (v1.3.6): YouTube subscribe + Telegram join, published,
+-- reward admin-editable, proof screenshot/link, pay only on Admin
+-- approve. Inserted only when a task with that title does not exist.
+INSERT INTO tasks (title, description, category, google_sheets_url,
+  instructions, submission_instructions, reward_paisa, estimated_minutes, status)
+SELECT 'YouTube চ্যানেল সাবস্ক্রাইব করুন',
+  'আমাদের YouTube চ্যানেল সাবস্ক্রাইব করে প্রমাণ জমা দিন।',
+  'youtube', '',
+  'Admin Panel থেকে এই টাস্কে চ্যানেলের লিংক বসানো হবে। লিংকে গিয়ে চ্যানেলটি Subscribe করুন, তারপর সাবস্ক্রাইব করা অবস্থার স্ক্রিনশট তুলুন।',
+  'স্ক্রিনশট প্রমাণ হিসেবে যোগ করে Submit করুন (অথবা প্রমাণের লিংক লিখুন)। Admin যাচাই করে Approve করলেই Reward Wallet-এ যোগ হবে।',
+  200, 2, 'published'
+WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE title='YouTube চ্যানেল সাবস্ক্রাইব করুন');
+
+INSERT INTO tasks (title, description, category, google_sheets_url,
+  instructions, submission_instructions, reward_paisa, estimated_minutes, status)
+SELECT 'Telegram চ্যানেলে জয়েন করুন',
+  'আমাদের Telegram চ্যানেলে জয়েন করে প্রমাণ জমা দিন।',
+  'other', 'https://t.me/dataentrywork640',
+  'Start Task চাপলে Telegram চ্যানেল খুলবে। Join বাটনে চাপ দিয়ে চ্যানেলে যোগ দিন, তারপর জয়েন করা অবস্থার স্ক্রিনশট তুলুন।',
+  'স্ক্রিনশট প্রমাণ হিসেবে যোগ করে Submit করুন (অথবা প্রমাণের লিংক লিখুন)। Admin যাচাই করে Approve করলেই Reward Wallet-এ যোগ হবে।',
+  200, 2, 'published'
+WHERE NOT EXISTS (SELECT 1 FROM tasks WHERE title='Telegram চ্যানেলে জয়েন করুন');

@@ -23,8 +23,8 @@ class AppConfig {
   /// hand — no package_info plugin). The in-app update check compares
   /// [appVersionCode] against the server's `latest_version_code` setting:
   /// when the server value is higher, the update popup is shown.
-  static const int appVersionCode = 18; // pubspec: 1.3.5+18
-  static const String appVersionName = '1.3.5';
+  static const int appVersionCode = 19; // pubspec: 1.3.6+19
+  static const String appVersionName = '1.3.6';
 
   /// Business defaults — mirrors of the server-side AppSettings defaults.
   /// The server is the source of truth; these are only display fallbacks

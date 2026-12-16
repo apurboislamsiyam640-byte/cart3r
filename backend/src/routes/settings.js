@@ -34,10 +34,15 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     activeCategory, latestVersionCode, latestVersionName, updateUrl,
     updateMessage, forceUpdate, homeLayoutRaw,
     telegramGateEnabled, telegramChannelUrl, appThemeRaw, appIconRaw,
-    adsEnabled, adBannerHome, adBannerTasks, adBannerWallet, adBannerProfile,
+    adsEnabled, adBannerHome, adBannerHome2, adBannerTasks, adBannerTaskDetails,
+    adBannerWallet, adBannerWithdraw, adBannerProfile, adBannerFeed,
     adDirect1Title, adDirect1Url, adDirect2Title, adDirect2Url,
     adDirect3Title, adDirect3Url,
     adBreakEnabled, adBreakUrl, adBreakMaxPerDay,
+    adSectionHome, adSectionHome2, adSectionTasks, adSectionTaskDetails,
+    adSectionWallet, adSectionWithdraw, adSectionProfile, adSectionFeed,
+    adDailyLimit,
+    browserEnabled, browserUrl, browserTitle,
     feedEnabled, feedMaxPostsPerDay, appLanguageRaw] = await Promise.all([
     getSetting(null, 'min_withdraw_paisa', 20000),
     getSetting(null, 'welcome_bonus_paisa', 5000),
@@ -78,9 +83,13 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     // are not secrets. The app decides what to render (master switch etc.).
     getSetting(null, 'ads_enabled', false),
     getSetting(null, 'ad_banner_home_code', ''),
+    getSetting(null, 'ad_banner_home2_code', ''),
     getSetting(null, 'ad_banner_tasks_code', ''),
+    getSetting(null, 'ad_banner_task_details_code', ''),
     getSetting(null, 'ad_banner_wallet_code', ''),
+    getSetting(null, 'ad_banner_withdraw_code', ''),
     getSetting(null, 'ad_banner_profile_code', ''),
+    getSetting(null, 'ad_banner_feed_code', ''),
     getSetting(null, 'ad_direct_1_title', ''),
     getSetting(null, 'ad_direct_1_url', ''),
     getSetting(null, 'ad_direct_2_title', ''),
@@ -90,6 +99,22 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     getSetting(null, 'ad_break_enabled', false),
     getSetting(null, 'ad_break_url', ''),
     getSetting(null, 'ad_break_max_per_day', 1),
+    // Per-slot ad section switches (default ON; only an explicit false
+    // turns a slot off) + per-user daily ad cap (0 = unlimited).
+    getSetting(null, 'ad_section_home_enabled', true),
+    getSetting(null, 'ad_section_home2_enabled', true),
+    getSetting(null, 'ad_section_tasks_enabled', true),
+    getSetting(null, 'ad_section_task_details_enabled', true),
+    getSetting(null, 'ad_section_wallet_enabled', true),
+    getSetting(null, 'ad_section_withdraw_enabled', true),
+    getSetting(null, 'ad_section_profile_enabled', true),
+    getSetting(null, 'ad_section_feed_enabled', true),
+    getSetting(null, 'ad_daily_limit', 0),
+    // Browser section (Admin Panel): in-app WebView to an owner-set
+    // work website. Public values only — no credentials ever stored.
+    getSetting(null, 'browser_enabled', false),
+    getSetting(null, 'browser_url', ''),
+    getSetting(null, 'browser_title', ''),
     // Community Feed master switch + daily post limit (Admin Panel).
     // feedEnabled=false hides the Feed tab in the app and blocks the
     // feed APIs server-side; 0 max posts = unlimited.
@@ -106,6 +131,10 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     { title: String(adDirect3Title || ''), url: String(adDirect3Url || '') },
   ].filter((l) => l.url.trim() !== '');
   const breakMax = Number(adBreakMaxPerDay);
+  // Section switches default ON: anything but an explicit false/'false'
+  // (including a missing key on an older DB) means the slot shows.
+  const sectionEnabled = (v) => !(v === false || v === 'false');
+  const dailyLimitNum = Number(adDailyLimit);
   res.json({
     minWithdraw: toTaka(minWithdrawPaisa),
     welcomeBonus: toTaka(welcomePaisa),
@@ -114,7 +143,7 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     dailyBonus: toTaka(dailyPaisa),
     homeBannerText: String(homeBanner || ''),
     appNoticeText: String(notice || ''),
-    supportWhatsapp: String(supportWhatsapp || ''),
+    supportWhatsapp: '', // personal number no longer shown in app
     supportTelegram: String(supportTelegram || ''),
     comingSoonText: String(comingSoon || ''),
     activeTaskCategory: String(activeCategory || 'data_entry'),
@@ -132,16 +161,40 @@ router.get('/', requireAuth, asyncRoute(async (req, res) => {
     feedMaxPostsPerDay: Number.isFinite(Number(feedMaxPostsPerDay))
       ? Math.max(0, Math.trunc(Number(feedMaxPostsPerDay))) : 5,
     appLanguage: appLanguageRaw === 'bn' ? 'bn' : 'en',
+    browser: {
+      enabled: browserEnabled === true || browserEnabled === 'true',
+      url: String(browserUrl || ''),
+      title: String(browserTitle || ''),
+    },
     // Ads config exactly as stored; the app applies the master switch and
     // per-slot emptiness rules. See models/ads_config.dart in the app.
     ads: {
       enabled: adsEnabled === true || adsEnabled === 'true',
       banners: {
         home: String(adBannerHome || ''),
+        home2: String(adBannerHome2 || ''),
         tasks: String(adBannerTasks || ''),
+        task_details: String(adBannerTaskDetails || ''),
         wallet: String(adBannerWallet || ''),
+        withdraw: String(adBannerWithdraw || ''),
         profile: String(adBannerProfile || ''),
+        feed: String(adBannerFeed || ''),
       },
+      // Per-slot on/off (Admin Panel); a false slot hides its banner
+      // even when a code is pasted. dailyLimit caps ads per user per
+      // day in the app (0 = unlimited).
+      sections: {
+        home: sectionEnabled(adSectionHome),
+        home2: sectionEnabled(adSectionHome2),
+        tasks: sectionEnabled(adSectionTasks),
+        task_details: sectionEnabled(adSectionTaskDetails),
+        wallet: sectionEnabled(adSectionWallet),
+        withdraw: sectionEnabled(adSectionWithdraw),
+        profile: sectionEnabled(adSectionProfile),
+        feed: sectionEnabled(adSectionFeed),
+      },
+      dailyLimit: Number.isFinite(dailyLimitNum)
+        ? Math.min(100000, Math.max(0, Math.trunc(dailyLimitNum))) : 0,
       directLinks,
       breakAd: {
         enabled: adBreakEnabled === true || adBreakEnabled === 'true',

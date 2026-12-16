@@ -166,6 +166,13 @@ router.post('/tasks', asyncRoute(async (req, res) => {
 
 router.put('/tasks/:id', asyncRoute(async (req, res) => {
   const b = req.body || {};
+  if (b.workUrl !== undefined) {
+    const url = String(b.workUrl);
+    if (/forms\.gle|docs\.google\.com\/forms/.test(url)) b.google_forms_url = url;
+    else b.google_sheets_url = url;
+  }
+  if (b.estimatedMinutes !== undefined) b.estimated_minutes = b.estimatedMinutes;
+  if (b.submissionInstructions !== undefined) b.submission_instructions = b.submissionInstructions;
   if (b.category !== undefined && !TASK_CATEGORIES.includes(b.category)) {
     throw fail(400, 'Unknown task category');
   }
@@ -208,7 +215,7 @@ router.post('/tasks/:id/unpublish', asyncRoute(async (req, res) => res.json({ ta
 
 router.get('/tasks', asyncRoute(async (req, res) => {
   const { rows } = await pool.query('SELECT * FROM tasks ORDER BY created_at DESC LIMIT 200');
-  res.json({ tasks: rows.map(taskView) });
+  const list = rows.map(taskView); res.json({ tasks: list, items: list });
 }));
 
 // ------------------------------------------------------- submission review
@@ -503,7 +510,7 @@ router.put('/settings', asyncRoute(async (req, res) => {
     // home banner, in-app notice, support contacts and the Coming Soon label.
     // Stored as plain strings; the public /api/settings endpoint serves them
     // to the app. Empty string = hidden / unused.
-    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text', 'latest_version_name', 'update_url', 'update_message', 'telegram_channel_username', 'telegram_channel_url', 'telegram_bot_username', 'ad_direct_1_title', 'ad_direct_2_title', 'ad_direct_3_title'];
+    const TEXT_SETTINGS = ['home_banner_text', 'app_notice_text', 'support_whatsapp', 'support_telegram', 'coming_soon_text', 'latest_version_name', 'update_url', 'update_message', 'telegram_channel_username', 'telegram_channel_url', 'telegram_bot_username', 'ad_direct_1_title', 'ad_direct_2_title', 'ad_direct_3_title', 'browser_title'];
     for (const key of TEXT_SETTINGS) {
       if (b[key] !== undefined) await setSetting(client, key, String(b[key]), req.user.id);
     }
@@ -559,7 +566,7 @@ router.put('/settings', asyncRoute(async (req, res) => {
       if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'ads_enabled must be a boolean');
       await setSetting(client, 'ads_enabled', v === true || v === 'true', req.user.id);
     }
-    for (const key of ['ad_banner_home_code', 'ad_banner_tasks_code', 'ad_banner_wallet_code', 'ad_banner_profile_code']) {
+    for (const key of ['ad_banner_home_code', 'ad_banner_home2_code', 'ad_banner_tasks_code', 'ad_banner_task_details_code', 'ad_banner_wallet_code', 'ad_banner_withdraw_code', 'ad_banner_profile_code', 'ad_banner_feed_code']) {
       if (b[key] !== undefined) {
         const v = String(b[key]);
         if (v.length > 20000) throw fail(400, `${key} is too long (max 20000 characters)`);
@@ -582,6 +589,36 @@ router.put('/settings', asyncRoute(async (req, res) => {
       const n = Number(b.ad_break_max_per_day);
       if (!Number.isInteger(n) || n < 0 || n > 10) throw fail(400, 'ad_break_max_per_day must be an integer between 0 and 10');
       await setSetting(client, 'ad_break_max_per_day', n, req.user.id);
+    }
+    // Per-slot ad section switches (v1.3.6): one boolean per banner
+    // slot, served as ads.sections by GET /api/settings. Default on —
+    // a missing key means enabled, so only explicit values are stored.
+    for (const slot of ['home', 'home2', 'tasks', 'task_details', 'wallet', 'withdraw', 'profile', 'feed']) {
+      const key = `ad_section_${slot}_enabled`;
+      if (b[key] !== undefined) {
+        const v = b[key];
+        if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, `${key} must be a boolean`);
+        await setSetting(client, key, v === true || v === 'true', req.user.id);
+      }
+    }
+    // Per-user daily ad cap, served as ads.dailyLimit (0 = unlimited).
+    if (b.ad_daily_limit !== undefined) {
+      const n = Number(b.ad_daily_limit);
+      if (!Number.isInteger(n) || n < 0 || n > 100000) throw fail(400, 'ad_daily_limit must be an integer between 0 and 100000');
+      await setSetting(client, 'ad_daily_limit', n, req.user.id);
+    }
+    // Browser section (v1.3.6): toggle + work-website URL (title is a
+    // TEXT_SETTING above). URL must be http(s) when non-empty; no
+    // credentials are ever stored for it.
+    if (b.browser_enabled !== undefined) {
+      const v = b.browser_enabled;
+      if (!(typeof v === 'boolean' || v === 'true' || v === 'false')) throw fail(400, 'browser_enabled must be a boolean');
+      await setSetting(client, 'browser_enabled', v === true || v === 'true', req.user.id);
+    }
+    if (b.browser_url !== undefined) {
+      const v = String(b.browser_url).trim();
+      if (v !== '' && !/^https?:\/\//i.test(v)) throw fail(400, 'browser_url must start with http:// or https://');
+      await setSetting(client, 'browser_url', v, req.user.id);
     }
     // Telegram join gate on/off (channel/bot names are TEXT_SETTINGS above).
     if (b.telegram_gate_enabled !== undefined) {
