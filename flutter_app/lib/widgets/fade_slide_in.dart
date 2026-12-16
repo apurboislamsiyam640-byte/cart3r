@@ -64,11 +64,13 @@ class _FadeSlideInState extends State<FadeSlideIn>
       animation: _controller,
       builder: (context, child) {
         final t = Curves.easeOutCubic.transform(_controller.value);
+        // Opacity floor keeps text clearly readable throughout;
+        // motion (slide + slight scale) carries the animation.
         return Opacity(
-          opacity: t,
+          opacity: 0.45 + 0.55 * t,
           child: Transform.translate(
             offset: Offset(0, (1 - t) * widget.offset),
-            child: child,
+            child: Transform.scale(scale: 0.985 + 0.015 * t, child: child),
           ),
         );
       },

@@ -13,6 +13,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/shimmer_cards.dart';
 import '../widgets/fade_slide_in.dart';
 import '../widgets/feed_post_card.dart';
 import '../widgets/image_picker_helper.dart';
@@ -442,7 +443,7 @@ class _FeedScreenState extends State<FeedScreen> {
             if (_loading)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 40),
-                child: Center(child: CircularProgressIndicator()),
+                child: ShimmerCards(),
               )
             else if (_error != null)
               EmptyState(
@@ -475,7 +476,7 @@ class _FeedScreenState extends State<FeedScreen> {
               if (_loadingMore)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 12),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: ShimmerCards(),
                 ),
             ],
           ],
@@ -619,7 +620,7 @@ class _FeedCommentsScreenState extends State<FeedCommentsScreen> {
           children: [
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const ShimmerCards()
                   : _error != null
                       ? EmptyState(
                           icon: Icons.cloud_off,

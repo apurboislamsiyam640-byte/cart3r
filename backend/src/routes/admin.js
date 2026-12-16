@@ -17,18 +17,21 @@ router.use(requireAdmin); // every admin route: server-side role check
 // ------------------------------------------------------------------ users
 router.get('/users', asyncRoute(async (req, res) => {
   const { limit, offset } = pageParams(req);
-  const q = String(req.query.q || '').trim();
+  const q = String(req.query.q || '').trim().replace(/^#/, '');
   const { rows } = await pool.query(
     `SELECT u.*, w.available_paisa, w.total_withdrawn_paisa,
        (COALESCE(w.task_earnings_paisa,0)+COALESCE(w.referral_earnings_paisa,0)+COALESCE(w.welcome_bonus_paisa,0)) AS total_earned_paisa,
        (SELECT COUNT(*)::int FROM task_submissions ts WHERE ts.user_id=u.id AND ts.status='approved') AS approved_tasks
      FROM users u LEFT JOIN wallets w ON w.user_id=u.id
-     WHERE ($3='' OR u.full_name ILIKE '%'||$3||'%' OR u.gmail ILIKE '%'||$3||'%' OR u.whatsapp_number ILIKE '%'||$3||'%')
-     ORDER BY u.created_at DESC LIMIT $1 OFFSET $2`, [limit, offset, q]
+     WHERE ($3='' OR u.full_name ILIKE '%'||$3||'%' OR u.gmail ILIKE '%'||$3||'%' OR u.whatsapp_number ILIKE '%'||$3||'%' OR u.referral_code ILIKE '%'||$3||'%' OR u.user_no::text = $3)
+     ORDER BY (u.last_seen_at IS NOT NULL AND u.last_seen_at > now() - interval '2 minutes') DESC, u.last_seen_at DESC NULLS LAST, u.created_at DESC LIMIT $1 OFFSET $2`, [limit, offset, q]
   );
   const list = rows.map(userView);
+  const total = (await pool.query(
+    `SELECT COUNT(*)::int AS c FROM users u
+     WHERE ($1='' OR u.full_name ILIKE '%'||$1||'%' OR u.gmail ILIKE '%'||$1||'%' OR u.whatsapp_number ILIKE '%'||$1||'%' OR u.referral_code ILIKE '%'||$1||'%' OR u.user_no::text = $1)`, [q])).rows[0].c;
   // `items` is the list key the Flutter app's list parser reads.
-  res.json({ users: list, items: list });
+  res.json({ users: list, items: list, total });
 }));
 
 router.get('/users/:id', asyncRoute(async (req, res) => {
@@ -54,6 +57,25 @@ async function setUserStatus(req, status, action) {
 router.post('/users/:id/ban', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'banned', 'admin.user_ban')) })));
 router.post('/users/:id/suspend', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'suspended', 'admin.user_suspend')) })));
 router.post('/users/:id/restore', asyncRoute(async (req, res) => res.json({ user: userView(await setUserStatus(req, 'active', 'admin.user_restore')) })));
+
+// Permanently delete a user account (temporary/check accounts) with all
+// related data. FK ON DELETE CASCADE removes wallet, transactions,
+// submissions, referrals, withdrawals, notifications, feed
+// posts/likes/comments/stories, support messages, DM conversations/
+// messages, live sessions/calls, device tokens and profile in the same
+// transaction. Admin/self can never be deleted.
+router.delete('/users/:id', asyncRoute(async (req, res) => {
+  if (req.params.id === req.user.id) throw fail(400, 'নিজের অ্যাকাউন্ট ডিলিট করা যাবে না / You cannot delete your own account');
+  await withTx(async (client) => {
+    const { rows } = await client.query('SELECT id, full_name, gmail, role FROM users WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!rows.length) throw fail(404, 'User not found');
+    if (rows[0].role === 'admin') throw fail(400, 'Admin অ্যাকাউন্ট ডিলিট করা যাবে না / Admin account cannot be deleted');
+    await audit(client, req.user.id, 'admin.user_delete', 'user', req.params.id, req.ip,
+      { full_name: rows[0].full_name, gmail: rows[0].gmail });
+    await client.query('DELETE FROM users WHERE id=$1', [req.params.id]);
+  });
+  res.json({ ok: true, deleted: true });
+}));
 
 // Community Feed posting ban: canPost=false blocks feed posts AND
 // comments for this user (enforced in routes/feed.js); true restores.

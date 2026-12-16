@@ -22,6 +22,7 @@ class AdminUsersScreen extends StatefulWidget {
 
 class _AdminUsersScreenState extends State<AdminUsersScreen> {
   List<AppUser> _users = const [];
+  int _total = 0;
   bool _loading = true;
   String? _error;
   String _query = '';
@@ -40,10 +41,19 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
       _error = null;
     });
     try {
-      final users = await context.read<ApiService>().adminUsers();
+      final result = await context.read<ApiService>().adminUsers();
+      final users = [...result.users]..sort((a, b) {
+          if (a.isOnline != b.isOnline) return a.isOnline ? -1 : 1;
+          final at = a.lastSeenAt, bt = b.lastSeenAt;
+          if (at != null && bt != null) return bt.compareTo(at);
+          if (at != null) return -1;
+          if (bt != null) return 1;
+          return 0;
+        });
       if (mounted) {
         setState(() {
           _users = users;
+          _total = result.total;
           _loading = false;
         });
       }
@@ -96,6 +106,40 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
             user.isSuspended
                 ? 'ইউজার ফিরিয়ে আনা হয়েছে।'
                 : 'ইউজার Ban (স্থগিত) করা হয়েছে।');
+        _load();
+      }
+    } on ApiException catch (e) {
+      if (mounted) showMessage(context, e.message, error: true);
+    }
+  }
+
+  /// Permanently delete this account and all its data (temporary /
+  /// check accounts). Bengali confirm first; server refuses admin/self.
+  Future<void> _deleteUser(AppUser user) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: AppColors.navyCard,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text('অ্যাকাউন্ট ডিলিট করবেন?'),
+        content: Text(
+            '"${user.name}" অ্যাকাউন্টটি চিরতরে ডিলিট হয়ে যাবে। তার ব্যালেন্স, টাস্ক, পোস্টসহ সব তথ্য মুছে যাবে এবং ড্যাশবোর্ড থেকেও সরে যাবে। এটা আর ফেরত আনা যাবে না।'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('না, থাক')),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('হ্যাঁ, ডিলিট করুন',
+                  style: TextStyle(color: AppColors.danger))),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    try {
+      await context.read<ApiService>().adminDeleteUser(user.id);
+      if (mounted) {
+        showMessage(context, 'অ্যাকাউন্ট ডিলিট হয়ে গেছে।');
         _load();
       }
     } on ApiException catch (e) {
@@ -224,6 +268,14 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
           ],
         ),
         actions: [
+          if (!u.isAdmin)
+            TextButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  _deleteUser(u);
+                },
+                child: const Text('ডিলিট করুন',
+                    style: TextStyle(color: AppColors.danger))),
           TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
               child: const Text('বন্ধ করুন')),
@@ -256,11 +308,13 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
     final filtered = _users.where((u) {
       if (_filter == 'active' && u.isSuspended) return false;
       if (_filter == 'banned' && !u.isSuspended) return false;
-      final q = _query.toLowerCase();
+      final q = _query.trim().toLowerCase().replaceFirst(RegExp(r'^#'), '');
       return q.isEmpty ||
           u.name.toLowerCase().contains(q) ||
           u.email.toLowerCase().contains(q) ||
-          u.whatsapp.contains(q);
+          u.whatsapp.contains(q) ||
+          u.referralCode.toLowerCase().contains(q) ||
+          (u.userNo != null && '${u.userNo}' == q);
     }).toList();
 
     return GradientScaffold(
@@ -273,7 +327,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
               child: TextField(
                 onChanged: (v) => setState(() => _query = v),
                 decoration: const InputDecoration(
-                  hintText: 'নাম, Gmail বা নম্বর দিয়ে খুঁজুন',
+                  hintText: 'নাম, নম্বর, Gmail, User ID বা কোড দিয়ে খুঁজুন',
                   prefixIcon: Icon(Icons.search),
                 ),
               ),
@@ -296,7 +350,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('মোট ইউজার: ${_users.length}',
+                  child: Text('মোট ইউজার: $_total',
                       style: const TextStyle(
                           color: AppColors.textMuted,
                           fontSize: 12.5,
@@ -327,6 +381,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                   return Padding(
                                     padding: const EdgeInsets.only(bottom: 10),
                                     child: GlassCard(
+                                      onTap: () => _showDetails(u),
                                       child: Column(
                                         crossAxisAlignment:
                                             CrossAxisAlignment.start,
@@ -398,7 +453,7 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                           ),
                                           const SizedBox(height: 8),
                                           Text(
-                                            '${u.email} • ${u.whatsapp}\nসম্পন্ন টাস্ক: ${u.approvedTasks ?? u.totalTasks} • মোট আয়: ${formatTaka(u.totalEarned ?? u.totalEarnings)}\nব্যালেন্স: ${formatTaka(u.currentBalance ?? 0)} • মোট উইথড্র: ${formatTaka(u.totalWithdrawn ?? 0)}'
+                                            '${u.email}\nWhatsApp: ${u.whatsapp}\nসম্পন্ন টাস্ক: ${u.approvedTasks ?? u.totalTasks}টি • মোট আয়: ${formatTaka(u.totalEarned ?? u.totalEarnings)}\nব্যালেন্স: ${formatTaka(u.currentBalance ?? 0)} • মোট উইথড্র: ${formatTaka(u.totalWithdrawn ?? 0)}'
                                             '${u.createdAt != null ? '\nযোগদান: ${u.createdAt!.day}/${u.createdAt!.month}/${u.createdAt!.year}' : ''}',
                                             style: const TextStyle(
                                                 color: AppColors.textMuted,
@@ -485,6 +540,20 @@ class _AdminUsersScreenState extends State<AdminUsersScreen> {
                                                       style: TextStyle(
                                                           color:
                                                               AppColors.green)),
+                                                ),
+                                              if (!u.isAdmin &&
+                                                  u.id !=
+                                                      context
+                                                          .read<AuthProvider>()
+                                                          .user
+                                                          ?.id)
+                                                IconButton(
+                                                  onPressed: () =>
+                                                      _deleteUser(u),
+                                                  icon: const Icon(
+                                                      Icons.delete_outline,
+                                                      color: AppColors.danger),
+                                                  tooltip: 'অ্যাকাউন্ট ডিলিট',
                                                 ),
                                               const SizedBox(width: 8),
                                               OutlinedButton.icon(

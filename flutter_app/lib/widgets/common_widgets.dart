@@ -113,8 +113,8 @@ class GlassCard extends StatelessWidget {
       child: child,
     );
     if (onTap == null) return card;
-    return InkWell(
-      onTap: onTap,
+    return _PressScale(
+      onTap: onTap!,
       borderRadius: BorderRadius.circular(radius),
       child: card,
     );
@@ -546,6 +546,39 @@ class EmptyState extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+
+/// Tactile press feedback: scales to 0.97 while pressed, springs back.
+/// Transform-only, so text stays sharp and readable.
+class _PressScale extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final BorderRadius borderRadius;
+  const _PressScale(
+      {required this.child, required this.onTap, required this.borderRadius});
+
+  @override
+  State<_PressScale> createState() => _PressScaleState();
+}
+
+class _PressScaleState extends State<_PressScale> {
+  bool _down = false;
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _down = true),
+      onTapUp: (_) => setState(() => _down = false),
+      onTapCancel: () => setState(() => _down = false),
+      onTap: widget.onTap,
+      child: AnimatedScale(
+        scale: _down ? 0.97 : 1.0,
+        duration: const Duration(milliseconds: 120),
+        curve: Curves.easeOut,
+        child: widget.child,
       ),
     );
   }

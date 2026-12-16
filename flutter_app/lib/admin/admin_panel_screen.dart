@@ -90,6 +90,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   }
 
   num _num(String key) => toDoubleOrNull(_stats?[key]) ?? 0;
+  String _count(String key) => _num(key).round().toString();
 
   @override
   Widget build(BuildContext context) {
@@ -126,23 +127,23 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                   mainAxisSpacing: 12,
                   childAspectRatio: 1.35,
                   children: [
-                    _StatTile('মোট ইউজার', '${_num('totalUsers')}', Icons.group,
+                    _StatTile('মোট ইউজার', _count('totalUsers'), Icons.group,
                         AppColors.electricBlue),
-                    _StatTile('নতুন রেজিস্ট্রেশন', '${_num('newUsers')}',
+                    _StatTile('নতুন রেজিস্ট্রেশন', _count('newUsers'),
                         Icons.person_add, AppColors.purpleBright),
                     _StatTile(
                         'পেন্ডিং টাস্ক সাবমিশন',
-                        '${_num('pendingSubmissions')}',
+                        _count('pendingSubmissions'),
                         Icons.pending_actions,
                         AppColors.orange),
-                    _StatTile('পেন্ডিং উইথড্র', '${_num('pendingWithdrawals')}',
+                    _StatTile('পেন্ডিং উইথড্র', _count('pendingWithdrawals'),
                         Icons.payments, AppColors.pink),
                     _StatTile(
                         'মোট ওয়েলকাম বোনাস',
                         formatTaka(_num('totalWelcomeBonus')),
                         Icons.celebration,
                         AppColors.green),
-                    _StatTile('মোট রেফারেল', '${_num('totalReferrals')}',
+                    _StatTile('মোট রেফারেল', _count('totalReferrals'),
                         Icons.share, AppColors.cyan),
                   ],
                 ),

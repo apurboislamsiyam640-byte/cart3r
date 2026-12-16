@@ -699,9 +699,21 @@ class ApiService {
   Future<Map<String, dynamic>> adminStats() async =>
       (await _request('GET', '/admin/stats')) as Map<String, dynamic>;
 
-  Future<List<AppUser>> adminUsers() async => (await _getList('/admin/users'))
-      .map((e) => AppUser.fromJson((e as Map).cast<String, dynamic>()))
-      .toList();
+  /// Admin user list: online users first (server sorts), up to 100,
+  /// with the true total count for the header.
+  Future<({List<AppUser> users, int total})> adminUsers() async {
+    final data = await _request('GET', '/admin/users?limit=100');
+    final map = (data as Map).cast<String, dynamic>();
+    final items = (map['items'] as List? ?? const [])
+        .map((e) => AppUser.fromJson((e as Map).cast<String, dynamic>()))
+        .toList();
+    final total = (map['total'] as num?)?.round() ?? items.length;
+    return (users: items, total: total);
+  }
+
+  /// Permanently delete a user account and all its data (admin only).
+  Future<void> adminDeleteUser(String userId) =>
+      _request('DELETE', '/admin/users/$userId');
 
   Future<void> adminSetUserSuspended(String userId, {required bool suspend}) =>
       _request('POST', '/admin/users/$userId/${suspend ? 'ban' : 'restore'}');

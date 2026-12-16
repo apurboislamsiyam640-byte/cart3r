@@ -6,6 +6,7 @@ import '../models/task_model.dart';
 import '../services/api_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_banner.dart';
+import '../widgets/shimmer_cards.dart';
 import '../widgets/coming_soon_card.dart';
 import '../widgets/common_widgets.dart';
 import '../widgets/fade_slide_in.dart';
@@ -168,7 +169,7 @@ class _TasksScreenState extends State<TasksScreen> {
           const SizedBox(height: 6),
           Expanded(
             child: _loading
-                ? const Center(child: CircularProgressIndicator())
+                ? const ShimmerCards()
                 : _error != null
                     ? EmptyState(
                         icon: Icons.cloud_off,

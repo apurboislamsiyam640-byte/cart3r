@@ -16,6 +16,7 @@ import '../services/api_service.dart';
 import '../services/auth_provider.dart';
 import '../theme/app_theme.dart';
 import '../widgets/ad_banner.dart';
+import '../widgets/shimmer_cards.dart';
 import '../widgets/banner_carousel.dart';
 import '../widgets/coming_soon_card.dart';
 import '../widgets/common_widgets.dart';
@@ -796,7 +797,7 @@ class _HomeScreenState extends State<HomeScreen> {
               if (_loading)
                 const Padding(
                   padding: EdgeInsets.symmetric(vertical: 40),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: ShimmerCards(),
                 )
               else
                 EmptyState(
