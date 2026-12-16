@@ -84,7 +84,7 @@ class _LoginScreenState extends State<LoginScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 const SizedBox(height: 12),
-                const HelicopterEntrance(height: 140),
+                const HelicopterEntrance(height: 340),
                 const Center(child: Cart3rLogo(size: 72, showWordmark: false)),
                 const SizedBox(height: 24),
                 TextFormField(

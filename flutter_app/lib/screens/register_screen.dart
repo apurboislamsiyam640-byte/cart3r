@@ -106,7 +106,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const HelicopterEntrance(height: 140),
+                const HelicopterEntrance(height: 340),
                 const Center(child: Cart3rLogo(size: 64, showWordmark: false)),
                 const SizedBox(height: 18),
                 TextFormField(

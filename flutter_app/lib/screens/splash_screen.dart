@@ -20,7 +20,7 @@ class SplashScreen extends StatelessWidget {
           child: Column(
             children: [
               const Spacer(),
-              if (showGetStarted) const HelicopterEntrance(height: 160),
+              if (showGetStarted) const HelicopterEntrance(height: 380),
               const Cart3rLogo(size: 110),
               const SizedBox(height: 28),
               const Text(
