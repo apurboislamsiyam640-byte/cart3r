@@ -11,6 +11,16 @@ import '../services/api_service.dart';
 import '../services/local_store.dart';
 import '../theme/app_theme.dart';
 
+/// Global "reload ads now" signal. Pull-to-refresh handlers and tab
+/// re-entry bump this; every mounted banner reloads its code and
+/// AdSlotBanner refetches settings, so a refresh really shows a
+/// fresh ad instead of the stale (often blank) WebView from before.
+class AdRefresh {
+  AdRefresh._();
+  static final ValueNotifier<int> generation = ValueNotifier<int>(0);
+  static void bump() => generation.value++;
+}
+
 /// Per-device daily banner-impression cap (Admin → Ads → daily limit).
 ///
 /// The count lives in [LocalStore] as a date + count pair, so it
@@ -91,9 +101,21 @@ class AdBannerWidget extends StatefulWidget {
   State<AdBannerWidget> createState() => _AdBannerWidgetState();
 }
 
-class _AdBannerWidgetState extends State<AdBannerWidget> {
+class _AdBannerWidgetState extends State<AdBannerWidget>
+    with WidgetsBindingObserver {
   WebViewController? _controller;
   bool _failed = false;
+  bool _hasContent = false;
+  Timer? _collapseTimer;
+  int _loadSerial = 0;
+
+  double get _height {
+    // Adsterra snippets carry height (atOptions height:90 etc).
+    final m = RegExp(r'height\s*[:=]\s*(\d{2,3})')
+        .firstMatch(widget.code);
+    final h = double.tryParse(m?.group(1) ?? '') ?? 100;
+    return h.clamp(50, 250).toDouble();
+  }
 
   /// Null while the daily-limit check runs (slot stays collapsed so an
   /// over-limit banner never flashes), then whether this mount may show.
@@ -102,36 +124,118 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
   @override
   void initState() {
     super.initState();
-    final code = widget.code.trim();
-    if (code.isEmpty) {
-      _allowed = false;
-      return;
+    WidgetsBinding.instance.addObserver(this);
+    AdRefresh.generation.addListener(_onRefreshSignal);
+    _checkLimit();
+    _createAndLoad();
+  }
+
+  @override
+  void didUpdateWidget(AdBannerWidget old) {
+    super.didUpdateWidget(old);
+    if (old.code != widget.code || old.dailyLimit != widget.dailyLimit) {
+      _checkLimit();
+      _load();
     }
-    if (widget.dailyLimit <= 0) {
-      _allowed = true;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _load();
+  }
+
+  void _onRefreshSignal() => _load();
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    AdRefresh.generation.removeListener(_onRefreshSignal);
+    _collapseTimer?.cancel();
+    super.dispose();
+  }
+
+  void _checkLimit() {
+    if (widget.code.trim().isEmpty) {
+      _allowed = false;
+    } else if (widget.dailyLimit <= 0) {
+      _allowed = true; // 0 = truly unlimited, never consumes
     } else {
-      // Exactly once per fresh mount — initState, never build().
       AdDailyLimit.tryConsume(widget.dailyLimit).then((ok) {
         if (mounted) setState(() => _allowed = ok);
       });
     }
-    final html = '<!doctype html><html><head>'
+  }
+
+  String get _html {
+    final code = widget.code.trim();
+    // Watchdog script: report when real ad content (iframe/img/canvas
+    // with size, or non-empty visible nodes) appears, so a no-fill
+    // slot collapses instead of showing an empty dark box.
+    return '<!doctype html><html><head>'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '</head><body style="margin:0;display:flex;justify-content:center;'
-        'align-items:center;background:transparent">$code</body></html>';
-    final WebViewController controller;
+        '<style>html,body{margin:0;padding:0;background:transparent;'
+        'display:flex;justify-content:center;align-items:center;'
+        'overflow:hidden}img,iframe{max-width:100%}</style></head><body>'
+        '$code'
+        '<script>(function(){var sent=false;function check(){if(sent)return;'
+        'var els=document.querySelectorAll("iframe,img,canvas,video,a,div");'
+        'for(var i=0;i<els.length;i++){var r=els[i].getBoundingClientRect();'
+        'if(r.width>40&&r.height>20){sent=true;'
+        'try{AdWatch.postMessage("ok")}catch(e){}return}}'
+        'if(document.body&&document.body.innerText.trim().length>3){'
+        'sent=true;try{AdWatch.postMessage("ok")}catch(e){}}}'
+        'setInterval(check,400);check();})();</script>'
+        '</body></html>';
+  }
+
+  void _armCollapseTimer() {
+    _collapseTimer?.cancel();
+    final serial = _loadSerial;
+    _collapseTimer = Timer(const Duration(seconds: 9), () {
+      if (mounted && serial == _loadSerial && !_hasContent) {
+        setState(() => _failed = true);
+      }
+    });
+  }
+
+  void _load() {
+    final c = _controller;
+    if (c == null || widget.code.trim().isEmpty) return;
+    _loadSerial++;
+    if (mounted) {
+      setState(() {
+        _failed = false;
+        _hasContent = false;
+      });
+    }
+    _armCollapseTimer();
+    c.loadHtmlString(_html, baseUrl: 'https://cart3r-three.vercel.app/');
+  }
+
+  void _createAndLoad() {
+    if (widget.code.trim().isEmpty) return;
     try {
-      controller = WebViewController()
+      final controller = WebViewController()
         ..setJavaScriptMode(JavaScriptMode.unrestricted)
         ..setBackgroundColor(const Color(0x00000000))
+        ..addJavaScriptChannel('AdWatch', onMessageReceived: (_) {
+          if (mounted && !_hasContent) {
+            setState(() {
+              _hasContent = true;
+              _failed = false;
+            });
+          }
+        })
         ..setNavigationDelegate(
           NavigationDelegate(
             onNavigationRequest: (request) {
               final url = request.url;
-              // The initial document load (about:blank / data:) is the ad
-              // itself — let it through. Any real http(s) navigation after
-              // that is an ad click: hand it to the external browser and
-              // keep the app where it is.
+              // Subframe (iframe) loads ARE the ad creative — always
+              // allow them. Only a MAIN-frame http(s) navigation is
+              // an ad click: open externally, keep app in place.
+              if (!request.isMainFrame) {
+                return NavigationDecision.navigate;
+              }
               if (url.startsWith('http://') || url.startsWith('https://')) {
                 final uri = Uri.tryParse(url);
                 if (uri != null) {
@@ -142,31 +246,38 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
               return NavigationDecision.navigate;
             },
             onWebResourceError: (error) {
-              // A failed main-frame load collapses the slot silently instead
-              // of leaving a broken box on screen.
               if (error.isForMainFrame == true && mounted) {
                 setState(() => _failed = true);
               }
             },
           ),
-        )
-        // baseUrl gives protocol-relative ad script URLs (//cdn…) an https
-        // scheme to resolve against.
-        ..loadHtmlString(html, baseUrl: 'https://localhost/');
+        );
+      _controller = controller;
+      _loadSerial++;
+      _armCollapseTimer();
+      controller.loadHtmlString(_html,
+          baseUrl: 'https://cart3r-three.vercel.app/');
     } catch (_) {
-      // No usable WebView on this device: collapse the slot. An ad must
-      // never take the screen down with it.
       _failed = true;
-      return;
     }
-    _controller = controller;
   }
 
   @override
   Widget build(BuildContext context) {
     final controller = _controller;
-    if (controller == null || _failed || _allowed != true) {
+    if (controller == null || _allowed != true) {
       return const SizedBox.shrink();
+    }
+    if (_failed || !_hasContent) {
+      // Keep WebView mounted (it must load to report content) but
+      // invisible + zero height: no empty dark box on screen.
+      return SizedBox(
+        height: 0,
+        child: OverflowBox(
+          maxHeight: _height,
+          child: WebViewWidget(controller: controller),
+        ),
+      );
     }
     final lang = context.watch<LanguageController>();
     return Column(
@@ -184,7 +295,7 @@ class _AdBannerWidgetState extends State<AdBannerWidget> {
         ClipRRect(
           borderRadius: BorderRadius.circular(14),
           child: Container(
-            height: 110,
+            height: _height,
             width: double.infinity,
             decoration: BoxDecoration(
               color: Colors.white.withOpacity(0.04),
@@ -223,7 +334,14 @@ class _AdSlotBannerState extends State<AdSlotBanner> {
   @override
   void initState() {
     super.initState();
+    AdRefresh.generation.addListener(_load);
     _load();
+  }
+
+  @override
+  void dispose() {
+    AdRefresh.generation.removeListener(_load);
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -243,6 +361,7 @@ class _AdSlotBannerState extends State<AdSlotBanner> {
       return const SizedBox.shrink();
     }
     return AdBannerWidget(
+      key: ValueKey('ad-${widget.slot}-${ads.bannerFor(widget.slot).hashCode}'),
       code: ads.bannerFor(widget.slot),
       dailyLimit: ads.dailyLimit,
       topSpacing: widget.topSpacing,

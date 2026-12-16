@@ -171,7 +171,7 @@ class _WalletScreenState extends State<WalletScreen> {
               ? EmptyState(
                   icon: Icons.cloud_off, message: _error!, onRetry: _load)
               : RefreshIndicator(
-                  onRefresh: _load,
+                  onRefresh: () async { AdRefresh.bump(); await _load(); },
                   child: ListView(
                     padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
                     children: [

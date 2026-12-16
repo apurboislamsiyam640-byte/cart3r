@@ -985,7 +985,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () async { AdRefresh.bump(); await _load(); },
         child: ListView(
           padding: const EdgeInsets.fromLTRB(18, 14, 18, 28),
           children: [

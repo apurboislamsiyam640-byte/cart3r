@@ -25,6 +25,7 @@ import '../services/sponsored_break.dart';
 import '../services/update_service.dart';
 import '../theme/app_theme.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/ad_banner.dart';
 import 'feed_screen.dart';
 import 'home_screen.dart';
 import 'notifications_screen.dart';
@@ -466,7 +467,7 @@ class _MainShellState extends State<MainShell> with WidgetsBindingObserver {
                       activeIcon: tab.$3,
                       label: tab.$4,
                       selected: _selected == tab.$1,
-                      onTap: () => setState(() => _selected = tab.$1),
+                      onTap: () { setState(() => _selected = tab.$1); AdRefresh.bump(); },
                     ),
                   ),
               ],

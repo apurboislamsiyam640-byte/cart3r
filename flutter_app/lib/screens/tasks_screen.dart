@@ -174,7 +174,7 @@ class _TasksScreenState extends State<TasksScreen> {
                     ? EmptyState(
                         icon: Icons.cloud_off, message: _error!, onRetry: _load)
                     : RefreshIndicator(
-                        onRefresh: _load,
+                        onRefresh: () async { AdRefresh.bump(); await _load(); },
                         child: ListView(
                           padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
                           children: [

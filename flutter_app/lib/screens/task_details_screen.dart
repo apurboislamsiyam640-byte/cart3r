@@ -36,9 +36,8 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
     if (url.isEmpty) {
       showMessage(
           context,
-          lang.t('এই টাস্কের কাজের লিংক এখনো দেওয়া হয়নি।',
-              'The work link for this task has not been provided yet.'),
-          error: true);
+          lang.t('এই কাজটা শীঘ্রই চালু হবে, একটু অপেক্ষা করুন।',
+              'This task will start soon, please wait a little.'));
       return;
     }
     setState(() => _busy = true);
@@ -228,7 +227,7 @@ class _TaskDetailsScreenState extends State<TaskDetailsScreen> {
             const AdSlotBanner(slot: 'task_details'),
             if (!started)
               GradientButton(
-                label: lang.t('টাস্ক শুরু করুন', 'Start Task'),
+                label: task.workUrl.isEmpty ? lang.t('শীঘ্রই আসছে', 'Coming Soon') : lang.t('টাস্ক শুরু করুন', 'Start Task'),
                 icon: Icons.arrow_forward,
                 loading: _busy,
                 onPressed: _busy ? null : _start,

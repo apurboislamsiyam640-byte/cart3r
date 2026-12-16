@@ -101,7 +101,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: _refresh,
+        onRefresh: () async { AdRefresh.bump(); await _refresh(); },
         child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),

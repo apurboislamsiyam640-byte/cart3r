@@ -397,7 +397,7 @@ class _FeedScreenState extends State<FeedScreen> {
     final myId = context.watch<AuthProvider>().user?.id;
     return SafeArea(
       child: RefreshIndicator(
-        onRefresh: _load,
+        onRefresh: () async { AdRefresh.bump(); await _load(); },
         child: ListView(
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
@@ -636,7 +636,7 @@ class _FeedCommentsScreenState extends State<FeedCommentsScreen> {
                                   'No comments yet. Be the first to comment!'),
                             )
                           : RefreshIndicator(
-                              onRefresh: _load,
+                              onRefresh: () async { AdRefresh.bump(); await _load(); },
                               child: ListView.builder(
                                 controller: _scroll,
                                 physics: const AlwaysScrollableScrollPhysics(),
